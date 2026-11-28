@@ -8,7 +8,7 @@ index.html     page
 styles.css     Phlio theme (flat colours, no gradients or glows)
 main.js        reveals, hero tilt, menu, downloads, toast, QR code
 config.js      where the APK lives, version text
-assets/        fonts, logo, app screenshots, Foxy Moves, Foxy's dance
+assets/        fonts, logo, app screenshots, Foxy stickers, Foxy promo video
 ```
 
 ## Preview
@@ -37,7 +37,8 @@ publish directory `.`), Netlify, Cloudflare Pages or GitHub Pages. Serve
 `.apk` files as `application/vnd.android.package-archive` so phones offer to
 install them.
 
-Uses the app's own assets: `frontend/ui/assets` (fonts, logo, Foxy Moves),
-`frontend/marketing/design_screens` (screenshots, status bar cropped) and the
-Foxy dance video. QR codes: qrcode-generator 1.4.4 (MIT, vendored in
+Uses the app's own assets: `frontend/ui/assets` (fonts, logo),
+`frontend/marketing/design_screens` (screenshots, status bar cropped), the
+Foxy sticker set (`assets/foxy`, cut out from the white originals with a
+die-cut white edge) and `output_assets/promo_v1.mp4` (Foxy's dance + logo). QR codes: qrcode-generator 1.4.4 (MIT, vendored in
 `assets/js`).

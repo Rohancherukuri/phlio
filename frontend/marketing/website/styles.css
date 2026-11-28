@@ -133,7 +133,7 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
 @keyframes float { 50% { transform: translate(-50%, -12px); } }
 @keyframes floatL { 50% { transform: rotate(-7deg) translateY(10px); } }
 @keyframes floatR { 50% { transform: rotate(7deg) translateY(12px); } }
-.peek { position: absolute; width: 132px; height: 132px; left: 50%; top: -96px; margin-left: -66px; z-index: -1;
+.peek { position: absolute; width: 136px; height: auto; left: 50%; top: -104px; margin-left: -68px; z-index: -1;
   animation: peek 4.5s var(--ease) infinite; }
 @keyframes peek { 0%, 100% { transform: translateY(14px); } 30%, 80% { transform: translateY(0); } }
 .chip { position: absolute; z-index: 4; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px;
@@ -172,7 +172,7 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
 .copy > p:not(.tag) { color: var(--text-2); font-size: clamp(16px, 1.4vw, 19px); }
 .pills { list-style: none; padding: 0; margin: 24px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .pills li { padding: 8px 14px; border-radius: 12px; background: var(--elevated); font-weight: 600; font-size: 14px; color: var(--text-2); }
-.peeker { position: absolute; width: 150px; height: 150px; top: -112px; right: 12%; z-index: 0; pointer-events: none;
+.peeker { position: absolute; width: 160px; height: auto; top: -118px; right: 12%; z-index: 0; pointer-events: none;
   transform: translateY(40px); transition: transform .9s .2s var(--spring); }
 .panel.flip .peeker { right: auto; left: 12%; }
 .panel.in .peeker { transform: translateY(0); }
@@ -201,11 +201,18 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
 .play .i-play { display: none; }
 .play.paused .i-play { display: block; }
 .play.paused .i-pause { display: none; }
-.moves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 28px; }
+.moves { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 28px; }
 .moves figure { margin: 0; background: var(--elevated); border-radius: 22px; padding: 10px 10px 12px; text-align: center;
   transition: transform .4s var(--spring), background-color .2s; }
 .moves figure:hover { transform: translateY(-6px) rotate(-2deg); background: #222D3F; }
-.moves img { width: 100%; max-width: 120px; margin: 0 auto; aspect-ratio: 1; }
+.moves img { width: 100%; max-width: 116px; margin: 0 auto; aspect-ratio: 1; object-fit: contain;
+  animation: idle 3.6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -.45s); transform-origin: 50% 90%; }
+.moves figure:nth-child(1) img { --i: 0; } .moves figure:nth-child(2) img { --i: 1; } .moves figure:nth-child(3) img { --i: 2; }
+.moves figure:nth-child(4) img { --i: 3; } .moves figure:nth-child(5) img { --i: 4; } .moves figure:nth-child(6) img { --i: 5; }
+.moves figure:nth-child(7) img { --i: 6; } .moves figure:nth-child(8) img { --i: 7; }
+.moves figure:hover img { animation: hop .6s var(--spring); }
+@keyframes idle { 0%, 100% { transform: rotate(-2deg) translateY(0); } 50% { transform: rotate(2deg) translateY(-4px); } }
+@keyframes hop { 40% { transform: translateY(-12px) scale(1.06); } 100% { transform: none; } }
 .moves figcaption { font: 700 14px/1 "Quicksand"; color: var(--text-2); margin-top: 4px; }
 
 /* -- Safety ----------------------------------------------------------------------------- */
@@ -223,7 +230,7 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
   padding: clamp(28px, 5vw, 64px); display: grid; grid-template-columns: 1fr auto; gap: 40px; align-items: center; }
 .dl h2 { color: var(--ink); max-width: 11em; }
 .dl-copy > p { font-size: 19px; margin-top: 14px; font-weight: 600; }
-.dl-foxy { position: absolute; width: 170px; height: 170px; top: -128px; left: clamp(24px, 6vw, 72px); }
+.dl-foxy { position: absolute; width: 180px; height: auto; top: -132px; left: clamp(24px, 6vw, 72px); }
 .steps { margin: 30px 0 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; }
 .steps li { counter-increment: s; display: flex; gap: 12px; align-items: baseline; font-size: 16px; }
 .steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 9px; background: var(--ink); color: var(--text);
@@ -235,6 +242,7 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
 
 /* -- FAQ -------------------------------------------------------------------------------- */
 .faq { max-width: 860px; margin: 0 auto; padding: 120px var(--pad) 80px; }
+.faq-foxy { display: block; width: 120px; height: auto; margin: 0 auto 8px; animation: idle 3.4s ease-in-out infinite; }
 .qa details { border-bottom: 1px solid var(--line); }
 .qa summary { list-style: none; cursor: pointer; padding: 24px 48px 24px 4px; font: 800 20px/1.3 "Manrope"; position: relative; }
 .qa summary::-webkit-details-marker { display: none; }
@@ -264,7 +272,7 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
   display: flex; align-items: center; gap: 12px; padding: 10px 20px 10px 10px; border-radius: 20px; max-width: calc(100% - 32px);
   background: var(--text); color: var(--ink); font-weight: 700; transition: transform .5s var(--spring), opacity .3s; }
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
-.toast img { width: 44px; height: 44px; flex: none; }
+.toast img { width: 44px; height: auto; flex: none; }
 
 /* -- Reveal ----------------------------------------------------------------------------- */
 .reveal { opacity: 0; transform: translateY(28px); transition: opacity .8s var(--ease) var(--d, 0ms), transform .9s var(--ease) var(--d, 0ms); }
@@ -285,7 +293,7 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
   .copy, .panel.flip .copy { padding: 8px 8px 12px; }
   .features { gap: 140px; }
   .stage { height: 440px; }
-  .peeker, .panel.flip .peeker { width: 120px; height: 120px; top: -90px; right: 10%; left: auto; }
+  .peeker, .panel.flip .peeker { width: 124px; height: auto; top: -94px; right: 10%; left: auto; }
   .dl { grid-template-columns: 1fr; }
   .qr-card { display: none; }
   .trio { grid-template-columns: 1fr; }
@@ -301,9 +309,11 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
   .cta-row .btn { width: 100%; justify-content: center; }
   .grid { grid-template-columns: 1fr; }
   .shot { height: 260px; }
-  .moves { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .moves { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .moves figure { padding: 6px 4px 8px; border-radius: 16px; }
+  .moves figcaption { font-size: 12px; }
   .cols { grid-template-columns: repeat(2, 1fr); }
-  .dl-foxy { width: 130px; height: 130px; top: -100px; }
+  .dl-foxy { width: 134px; height: auto; top: -100px; }
   .download { padding-top: 140px; }
   .qa summary { font-size: 18px; }
 }
