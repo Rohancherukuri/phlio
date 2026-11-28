@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Phlio · People. Places. Possibilities.</title>
+  <meta name="description" content="Phlio is one app for everything you do: chat, share moments, pay, book, shop, stream and read the news, with Foxy, your friendly agent, connecting it all. Download for Android.">
+  <meta name="theme-color" content="#080E16">
+  <meta property="og:title" content="Phlio · One app for everything you do">
+  <meta property="og:description" content="Chat, share, pay, book, shop, stream and catch up, with Foxy tying it all together.">
+  <meta property="og:image" content="assets/brand/mark.png">
+  <link rel="icon" type="image/png" href="assets/brand/favicon.png">
+  <link rel="preload" href="assets/fonts/manrope-v20-latin-800.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/manrope-v20-latin-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <!-- Flat starfield (decoration only) -->
+  <div class="stars" aria-hidden="true"></div>
+
+  <header class="nav" id="nav">
+    <a class="brand" href="#top" aria-label="Phlio home">
+      <img src="assets/brand/mark.png" alt="" width="30" height="34">
+      <span>Phlio</span>
+    </a>
+    <nav class="links" aria-label="Main">
+      <a href="#spaces">Spaces</a>
+      <a href="#foxy">Foxy</a>
+      <a href="#safety">Safety</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn btn-light nav-cta" href="#download">Get the app</a>
+    <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="sheet">
+      <span></span><span></span>
+    </button>
+  </header>
+
+  <div class="sheet" id="sheet" hidden>
+    <a href="#spaces">Spaces</a>
+    <a href="#foxy">Foxy</a>
+    <a href="#safety">Safety</a>
+    <a href="#faq">FAQ</a>
+    <a class="btn btn-light" href="#download">Get the app</a>
+  </div>
+
+  <main id="main">
+    <!-- Hero ------------------------------------------------------------- -->
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow reveal">People. Places. Possibilities.</p>
+        <h1 class="display reveal" style="--d:80ms">One app for<br>everything<br><span class="hl">you do.</span></h1>
+        <p class="lead reveal" style="--d:160ms">Chat with friends, share moments, pay, book plans, shop local, stream and catch up on the news. Foxy, your friendly agent, ties it all together. One Phlio account, eight spaces, no app-switching.</p>
+        <div class="cta-row reveal" style="--d:240ms">
+          <a class="btn btn-light btn-lg js-android" href="#" data-apk>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Download for Android
+          </a>
+          <button class="btn btn-ghost btn-lg js-ios" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7zM14.2 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z"/></svg>
+            iPhone · soon
+          </button>
+        </div>
+        <p class="fine reveal" style="--d:300ms"><span class="js-version">Android 8.0 or later</span> · Free</p>
+      </div>
+
+      <div class="hero-art" aria-hidden="true">
+        <div class="phones" id="phones">
+          <div class="phone phone-l"><img src="assets/screens/rooms.webp" alt="" width="720" height="1544" loading="eager"></div>
+          <div class="phone phone-r"><img src="assets/screens/pay.webp" alt="" width="720" height="1544" loading="eager"></div>
+          <div class="phone phone-c">
+            <img class="peek" src="assets/foxy/hi.webp" alt="" width="240" height="240">
+            <img src="assets/screens/social.webp" alt="" width="720" height="1544" loading="eager">
+          </div>
+          <span class="chip chip-1"><i style="--c:var(--violet)"></i>Moments</span>
+          <span class="chip chip-2"><i style="--c:var(--teal)"></i>Voice rooms</span>
+          <span class="chip chip-3"><i style="--c:var(--blue)"></i>Split bill</span>
+          <span class="chip chip-4"><i style="--c:var(--peach)"></i>Ask Foxy</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Spaces marquee ---------------------------------------------------- -->
+    <div class="marquee" aria-label="Phlio spaces">
+      <div class="track">
+        <span style="--c:var(--violet)">Social</span><span style="--c:var(--teal)">Rooms</span>
+        <span style="--c:var(--blue)">Pay</span><span style="--c:var(--pink)">Book</span>
+        <span style="--c:var(--peach)">Shop</span><span style="--c:var(--violet)">Stream</span>
+        <span style="--c:var(--teal)">News</span><span style="--c:var(--peach)">Foxy Agent</span>
+        <span style="--c:var(--violet)" aria-hidden="true">Social</span><span style="--c:var(--teal)" aria-hidden="true">Rooms</span>
+        <span style="--c:var(--blue)" aria-hidden="true">Pay</span><span style="--c:var(--pink)" aria-hidden="true">Book</span>
+        <span style="--c:var(--peach)" aria-hidden="true">Shop</span><span style="--c:var(--violet)" aria-hidden="true">Stream</span>
+        <span style="--c:var(--teal)" aria-hidden="true">News</span><span style="--c:var(--peach)" aria-hidden="true">Foxy Agent</span>
+      </div>
+    </div>
+
+    <!-- Feature panels ---------------------------------------------------- -->
+    <section class="features" id="spaces">
+      <article class="panel reveal">
+        <img class="peeker" src="assets/foxy/love.webp" alt="" width="240" height="240" aria-hidden="true">
+        <div class="stage" style="--fill:var(--violet)">
+          <div class="phone"><img src="assets/screens/social.webp" alt="Phlio Social feed with moments and posts" width="720" height="1544" loading="lazy"></div>
+        </div>
+        <div class="copy">
+          <p class="tag" style="--c:var(--violet)">Phlio Social</p>
+          <h2>Share the moments that matter</h2>
+          <p>Post photos and videos, drop clips, and share moments that stay up for 12, 24 or 48 hours. Send super hearts, pin your best six posts, and peek at a friend's moment without showing up as a viewer.</p>
+          <ul class="pills"><li>Moments</li><li>Posts &amp; clips</li><li>Long videos</li><li>Notes</li><li>Live</li></ul>
+        </div>
+      </article>
+
+      <article class="panel flip reveal">
+        <img class="peeker" src="assets/foxy/cheers.webp" alt="" width="240" height="240" aria-hidden="true">
+        <div class="stage" style="--fill:var(--teal)">
+          <div class="phone"><img src="assets/screens/rooms.webp" alt="Phlio Rooms messages" width="720" height="1544" loading="lazy"></div>
+        </div>
+        <div class="copy">
+          <p class="tag" style="--c:var(--teal)">Phlio Rooms</p>
+          <h2>Hang out like you're in the same room</h2>
+          <p>Chats, group chats and servers with channels. Hop into voice or video, go live, watch together or make a Blend. Share a post, a place or a payment and it lands as a card, never a messy link.</p>
+          <ul class="pills"><li>DMs &amp; groups</li><li>Voice &amp; video</li><li>Servers</li><li>Watch together</li></ul>
+        </div>
+      </article>
+
+      <article class="panel reveal">
+        <img class="peeker" src="assets/foxy/thumbs_up.webp" alt="" width="240" height="240" aria-hidden="true">
+        <div class="stage" style="--fill:var(--blue)">
+          <div class="phone"><img src="assets/screens/pay.webp" alt="Phlio Pay home" width="720" height="1544" loading="lazy"></div>
+        </div>
+        <div class="copy">
+          <p class="tag" style="--c:var(--blue)">Phlio Pay · beta</p>
+          <h2>Scan, pay, split. Done.</h2>
+          <p>Scan any UPI QR code, send money to a friend from your chat, split the bill after dinner and see every payment as a neat receipt. Shake your phone to start scanning.</p>
+          <ul class="pills"><li>Scan &amp; pay</li><li>Split bills</li><li>Pay in chat</li><li>Shake to scan</li></ul>
+        </div>
+      </article>
+
+      <article class="panel flip reveal">
+        <img class="peeker" src="assets/foxy/wizard.webp" alt="" width="240" height="240" aria-hidden="true">
+        <div class="stage" style="--fill:var(--peach)">
+          <div class="phone"><img src="assets/screens/agent.webp" alt="Foxy, the Phlio agent" width="720" height="1544" loading="lazy"></div>
+        </div>
+        <div class="copy">
+          <p class="tag" style="--c:var(--peach)">Foxy Agent</p>
+          <h2>Your plan, Foxy's priority</h2>
+          <p>Ask Foxy to plan a Saturday with friends under ₹4,000, find something creative to do this weekend, or line up a budget evening out. Foxy books, shops and keeps it all in your Phlio Timeline.</p>
+          <ul class="pills"><li>Plans</li><li>Bookings</li><li>Timeline</li><li>Foxy Moves</li></ul>
+        </div>
+      </article>
+    </section>
+
+    <!-- More spaces grid -------------------------------------------------- -->
+    <section class="more">
+      <h2 class="section-title reveal">And there's more in every corner</h2>
+      <div class="grid">
+        <a class="card reveal" style="--fill:var(--pink); --d:0ms" href="#download">
+          <div class="shot"><img src="assets/screens/book.webp" alt="Phlio Book" width="720" height="1544" loading="lazy"></div>
+          <h3>Book</h3><p>Events, workshops, sports and services near you, with friends who're going.</p>
+        </a>
+        <a class="card reveal" style="--fill:var(--peach); --d:80ms" href="#download">
+          <div class="shot"><img src="assets/screens/shop.webp" alt="Phlio Shop" width="720" height="1544" loading="lazy"></div>
+          <h3>Shop</h3><p>Real makers and local sellers. Save what you love and track every parcel.</p>
+        </a>
+        <a class="card reveal" style="--fill:var(--violet); --d:160ms" href="#download">
+          <div class="shot"><img src="assets/screens/stream.webp" alt="Phlio Stream" width="720" height="1544" loading="lazy"></div>
+          <h3>Stream</h3><p>Movies, series, anime and music, with playlists you can share in a tap.</p>
+        </a>
+        <a class="card reveal" style="--fill:var(--teal); --d:240ms" href="#download">
+          <div class="shot"><img src="assets/screens/news.webp" alt="Phlio News" width="720" height="1544" loading="lazy"></div>
+          <h3>News</h3><p>Top headlines from trusted sources, community context and bookmarks.</p>
+        </a>
+      </div>
+    </section>
+
+    <!-- Foxy -------------------------------------------------------------- -->
+    <section class="foxy" id="foxy">
+      <div class="panel foxy-panel reveal">
+        <div class="video-card">
+          <video id="foxyVideo" src="assets/video/foxy-dance.mp4" poster="assets/video/foxy-dance.jpg" muted loop playsinline preload="metadata" aria-label="Foxy dancing"></video>
+          <button class="play" id="playBtn" aria-label="Pause Foxy's dance">
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>
+          </button>
+        </div>
+        <div class="copy">
+          <p class="tag" style="--c:var(--peach)">Meet Foxy</p>
+          <h2>A friend in every corner of Phlio</h2>
+          <p>Foxy greets you, plans with you and cheers you on. Send any of 24 animated Foxy Moves in chats, comments and moments.</p>
+          <div class="moves" role="list">
+            <figure role="listitem"><img src="assets/foxy/yay.webp" alt="Foxy cheering" loading="lazy" width="240" height="240"><figcaption>Yay</figcaption></figure>
+            <figure role="listitem"><img src="assets/foxy/coffee.webp" alt="Foxy with coffee" loading="lazy" width="240" height="240"><figcaption>Coffee</figcaption></figure>
+            <figure role="listitem"><img src="assets/foxy/space.webp" alt="Foxy astronaut" loading="lazy" width="240" height="240"><figcaption>Space</figcaption></figure>
+            <figure role="listitem"><img src="assets/foxy/chef.webp" alt="Foxy chef" loading="lazy" width="240" height="240"><figcaption>Chef</figcaption></figure>
+            <figure role="listitem"><img src="assets/foxy/student.webp" alt="Foxy studying" loading="lazy" width="240" height="240"><figcaption>Student</figcaption></figure>
+            <figure role="listitem"><img src="assets/foxy/hoodie.webp" alt="Foxy in a hoodie" loading="lazy" width="240" height="240"><figcaption>Hoodie</figcaption></figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Safety ------------------------------------------------------------ -->
+    <section class="safety" id="safety">
+      <h2 class="section-title reveal">You're in control</h2>
+      <div class="trio">
+        <div class="mini reveal" style="--d:0ms">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 12l2.4 2.4L15.5 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <h3>Secure sign-in</h3><p>Sign in with Google or Apple and add two-factor authentication.</p>
+        </div>
+        <div class="mini reveal" style="--d:80ms">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1.4-3.5 4.4-5 8-5s6.6 1.5 8 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <h3>Your audience</h3><p>Private accounts, close friends, hide your moments, restrict or block anyone.</p>
+        </div>
+        <div class="mini reveal" style="--d:160ms">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1112 0v5l2 2H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 21h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <h3>Quiet when you want</h3><p>Pick what you hear about from each profile, and mute any chat or call.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download ---------------------------------------------------------- -->
+    <section class="download" id="download">
+      <div class="dl reveal">
+        <img class="dl-foxy" src="assets/foxy/yay.webp" alt="" width="240" height="240" aria-hidden="true">
+        <div class="dl-copy">
+          <h2>Get Phlio on your phone</h2>
+          <p>Free on Android today. The iPhone app is on its way.</p>
+          <div class="cta-row">
+            <a class="btn btn-dark btn-lg js-android" href="#" data-apk>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Download APK
+            </a>
+            <button class="btn btn-outline-dark btn-lg js-ios" type="button">iPhone · coming soon</button>
+          </div>
+          <ol class="steps">
+            <li><span><b>Download</b> the APK on your Android phone.</span></li>
+            <li><span><b>Open it</b> and allow installs from your browser if Android asks.</span></li>
+            <li><span><b>Sign in</b> and say hi to Foxy.</span></li>
+          </ol>
+        </div>
+        <div class="qr-card" id="qrCard">
+          <div id="qr" aria-label="QR code to download Phlio for Android"></div>
+          <p>On a computer? Scan to download on your phone.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ --------------------------------------------------------------- -->
+    <section class="faq" id="faq">
+      <h2 class="section-title reveal">Questions</h2>
+      <div class="qa reveal">
+        <details><summary>Is Phlio free?</summary><p>Yes. Phlio is free to download and use. Some creators offer optional memberships.</p></details>
+        <details><summary>How do I install the Android app?</summary><p>Tap <b>Download for Android</b> on your phone, open the downloaded file and allow installs from your browser when Android asks. You only need to do this once; updates install the same way.</p></details>
+        <details><summary>When is the iPhone app coming?</summary><p>We're working on it. Tap <b>iPhone · soon</b> any time to check, and follow us for the launch.</p></details>
+        <details><summary>Who is Foxy?</summary><p>Foxy is Phlio's friendly agent and mascot. Ask Foxy to plan, book or shop for you, and send Foxy Moves stickers to friends.</p></details>
+        <details><summary>Is Phlio Pay live?</summary><p>Phlio Pay is in beta. Some features may run in test mode while we finish partnerships, and the app always tells you when they do.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-brand">
+      <img src="assets/brand/mark.png" alt="" width="40" height="46">
+      <img class="wm" src="assets/brand/wordmark.png" alt="Phlio" width="110" height="36">
+      <p>People. Places. Possibilities.</p>
+      <div class="social">
+        <a href="#" aria-label="Phlio on X"><svg viewBox="0 0 24 24"><path d="M4 4l16 16M20 4L4 20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></a>
+        <a href="#" aria-label="Phlio on Instagram"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.8" cy="7.2" r="1.2" fill="currentColor"/></svg></a>
+        <a href="#" aria-label="Phlio on YouTube"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 9.5l4 2.5-4 2.5z" fill="currentColor"/></svg></a>
+      </div>
+    </div>
+    <div class="cols">
+      <div><h4>Product</h4><a href="#download">Download</a><a href="#spaces">Spaces</a><a href="#foxy">Foxy</a></div>
+      <div><h4>Company</h4><a href="#">About</a><a href="#">Brand</a><a href="#">Careers</a></div>
+      <div><h4>Resources</h4><a href="#faq">Support</a><a href="#safety">Safety</a><a href="#">Blog</a></div>
+      <div><h4>Policies</h4><a href="#">Terms</a><a href="#">Privacy</a><a href="#">Guidelines</a></div>
+    </div>
+    <p class="copy-line">© <span id="year">2026</span> Phlio</p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <img src="assets/foxy/wag.webp" alt="" width="44" height="44">
+    <span id="toastText"></span>
+  </div>
+
+  <script src="assets/js/qrcode-generator.js" defer></script>
+  <script src="main.js" defer></script>
+</body>
+</html>
