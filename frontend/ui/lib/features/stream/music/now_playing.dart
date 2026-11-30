@@ -8,7 +8,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+// Flutter 3.50 added its own RepeatMode (RepeatingAnimationBuilder); ours is
+// the player's repeat setting from music_player.dart.
+import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

@@ -5,6 +5,7 @@
 // invents a new color or radius that isn't already named in
 // `design_system/colors.dart` etc.
 
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import '../../design_system/colors.dart';
 import '../../design_system/radii.dart';

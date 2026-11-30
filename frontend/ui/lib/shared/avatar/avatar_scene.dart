@@ -184,6 +184,10 @@ Float32List _smoothNormals(List<V3> p) {
 
 double _linear(double c) => c <= .04045 ? c / 12.92 : math.pow((c + .055) / 1.055, 2.4).toDouble();
 
+// Engine colours are linear; Flutter colours are sRGB.
+vm.Vector3 _linearRgb(Color c) => vm.Vector3(_linear(c.r), _linear(c.g), _linear(c.b));
+vm.Vector4 _linearRgba(Color c) => vm.Vector4(_linear(c.r), _linear(c.g), _linear(c.b), c.a);
+
 Float32List _linearColors(List<Color> colors) {
   final out = Float32List(colors.length * 4);
   for (var i = 0; i < colors.length; i++) {
@@ -253,7 +257,7 @@ class AvatarStage {
       shadowCascadeCount: 2,
       shadowMaxDistance: 24,
       contactShadows: true,
-    )..setColor(const Color(0xFFFFF6EC));
+    )..color = _linearRgb(const Color(0xFFFFF6EC));
     scene.environmentSettings = fs.EnvironmentSettings(
       environmentIntensity: .95,
       ambientOcclusionEnabled: true,
@@ -359,7 +363,7 @@ class AvatarStage {
           fs.PhysicallyBasedMaterial()
             ..metallicFactor = 0
             ..roughnessFactor = .9
-            ..setBaseColor(colors.$2),
+            ..baseColorFactor = _linearRgba(colors.$2),
         ),
       )..position = vm.Vector3(0, -.09, 0);
     }
