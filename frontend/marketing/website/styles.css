@@ -133,14 +133,14 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
 @keyframes float { 50% { transform: translate(-50%, -12px); } }
 @keyframes floatL { 50% { transform: rotate(-7deg) translateY(10px); } }
 @keyframes floatR { 50% { transform: rotate(7deg) translateY(12px); } }
-.peek { position: absolute; width: 136px; height: auto; left: 50%; top: -104px; margin-left: -68px; z-index: -1;
+.peek { position: absolute; width: 128px; height: auto; right: 6%; top: calc(16% - 104px); z-index: 1; pointer-events: none;
   animation: peek 4.5s var(--ease) infinite; }
 @keyframes peek { 0%, 100% { transform: translateY(14px); } 30%, 80% { transform: translateY(0); } }
 .chip { position: absolute; z-index: 4; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px;
   border-radius: 14px; background: var(--elevated); box-shadow: inset 0 0 0 1px var(--line); font-weight: 700; font-size: 14px;
   animation: bob 6s ease-in-out infinite; }
 .chip i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
-.chip-1 { left: -2%; top: 8%; } .chip-2 { right: -4%; top: 4%; animation-delay: -1.5s; }
+.chip-1 { left: -2%; top: 8%; } .chip-2 { right: -3%; top: 50%; animation-delay: -1.5s; }
 .chip-3 { right: 0; bottom: 12%; animation-delay: -3s; } .chip-4 { left: 2%; bottom: 8%; animation-delay: -4.5s; }
 @keyframes bob { 50% { transform: translateY(-9px); } }
 
@@ -163,6 +163,8 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
   overflow: hidden; display: flex; justify-content: center; }
 .stage .phone { width: min(300px, 62%); margin-top: clamp(40px, 5vw, 64px); transition: transform .9s var(--ease); transform: translateY(var(--lift, 40px)); }
 .panel.in .stage .phone { --lift: 0px; }
+.stage.pair .phone { width: min(250px, 48%); position: relative; z-index: 1; }
+.stage.pair .phone + .phone { z-index: 0; margin-left: -10%; margin-top: clamp(96px, 10vw, 132px); transition-delay: .12s; }
 .stage::after { /* flat decorative arc */
   content: ""; position: absolute; width: 70%; aspect-ratio: 1; border-radius: 50%; left: -20%; bottom: -30%;
   background: rgba(8, 14, 22, .08); }
@@ -283,7 +285,7 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
   .links, .nav-cta { display: none; }
   .menu-btn { display: block; }
   .hero { grid-template-columns: 1fr; padding-top: 120px; text-align: left; min-height: auto; }
-  .hero-art { height: 560px; }
+  .hero-art { height: 560px; margin-top: 72px; }
   .grid { grid-template-columns: repeat(2, 1fr); }
   .foot { grid-template-columns: 1fr; }
 }
@@ -301,7 +303,8 @@ h2 { font: 800 clamp(30px, 4vw, 52px)/1 "Manrope"; text-transform: uppercase; le
 }
 @media (max-width: 520px) {
   body { font-size: 16px; }
-  .hero-art { height: 470px; margin-top: 64px; }
+  .hero-art { height: 470px; margin-top: 88px; }
+  .peek { width: 100px; right: -2%; top: calc(16% - 84px); }
   .hero .phone { width: 52%; }
   .phone-l { left: -6%; } .phone-r { right: -6%; }
   .chip { font-size: 12.5px; padding: 8px 11px; }
