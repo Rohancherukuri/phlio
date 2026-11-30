@@ -1,7 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:phlio/features/authentication/presentation/controllers/auth_controller.dart';
 import 'package:phlio/features/profile/presentation/widgets/invite_friends.dart';
 import 'social_chat_modes_test.dart' show TestAuth;

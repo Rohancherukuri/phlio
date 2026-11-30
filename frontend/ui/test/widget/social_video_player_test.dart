@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'package:phlio/shared/content/social_comments_sheet.dart';
 import 'package:phlio/core/di/service_locator.dart';
 import 'package:phlio/core/network/api_client.dart';
 import 'content_surface_test.dart' show FakeApi;
