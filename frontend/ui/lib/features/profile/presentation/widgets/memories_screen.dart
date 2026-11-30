@@ -55,6 +55,18 @@ class _MemoriesState extends ConsumerState<MemoriesScreen> {
   FilterSpec snapSmart = FilterSpec();
   bool grid = false;
   int selected = 0;
+
+  /// The camera opens by itself once, after you've watched every friend's
+  /// snap (or straight away when there are none). Backing out of it leaves
+  /// you on the "all caught up" page instead of reopening it.
+  bool autoCamera = false;
+  void openCameraOnce() {
+    if (autoCamera || widget.openCamera || snap != null || busy) return;
+    autoCamera = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) capture();
+    });
+  }
   String? burst;
   final seen = <String>{};
   final reply = TextEditingController();
@@ -375,54 +387,23 @@ class _MemoriesState extends ConsumerState<MemoriesScreen> {
       );
 
   Widget memoryFeed(List<Map> items) {
-    // Friends' active snaps lead the stack; the creator's archive follows.
+    // Friends' snaps first (new ones before ones you've seen). Your own snaps
+    // live in "Your snaps" (the grid button), so watching ends at the camera.
     final me = ref.read(authControllerProvider).valueOrNull?.id;
     // Experiences (weekly dumps) live in their own screen.
-    items = items.where((m) => (m['kind'] ?? 'snap') != 'experience').toList();
+    items = items
+        .where((m) =>
+            (m['kind'] ?? 'snap') != 'experience' && m['author']['id'] != me)
+        .toList();
     items = [
-      ...items.where((m) => m['author']['id'] != me),
-      ...items.where((m) => m['author']['id'] == me),
+      ...items.where((m) => m['unread'] == true),
+      ...items.where((m) => m['unread'] != true),
     ];
 
     if (items.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 40),
-        children: [
-          const SizedBox(height: 40),
-          const Icon(Icons.auto_awesome, color: Color(0xffffb18d), size: 72),
-          const SizedBox(height: 32),
-          const Text(
-            'Introducing Memories',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 32),
-          const ListTile(
-            leading: Icon(Icons.photo_camera_outlined),
-            title: Text('Share in the moment'),
-            subtitle: Text('Take a snap and share it with your friends.'),
-          ),
-          const ListTile(
-            leading: Icon(Icons.timelapse),
-            title: Text('A day with friends'),
-            subtitle: Text('Friends can view your snaps for 24 hours.'),
-          ),
-          const ListTile(
-            leading: Icon(Icons.collections_outlined),
-            title: Text('Keep your memories'),
-            subtitle: Text(
-              'Your own snaps stay in your archive until you delete them.',
-            ),
-          ),
-          const SizedBox(height: 24),
-          FilledButton(onPressed: capture, child: const Text('Take a snap')),
-          const SizedBox(height: 16),
-          const Text(
-            'No snaps yet. Capture your first memory.',
-            textAlign: TextAlign.center,
-          ),
-        ],
-      );
+      // No friends' snaps to watch: straight to the camera.
+      openCameraOnce();
+      return caughtUp(0);
     }
     if (grid) {
       return GridView.builder(
@@ -448,24 +429,30 @@ class _MemoriesState extends ConsumerState<MemoriesScreen> {
         ),
       );
     }
-    selected = selected.clamp(0, items.length - 1);
+    // One page per snap, then a last "all caught up" page that opens the camera.
+    selected = selected.clamp(0, items.length);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !grid) {
-        viewMemory(items[selected.clamp(0, items.length - 1)]);
+      if (mounted && !grid && selected < items.length) {
+        viewMemory(items[selected]);
       }
     });
     return PageView.builder(
       controller: pager,
-      itemCount: items.length,
+      itemCount: items.length + 1,
       onPageChanged: (i) {
         setState(() {
           selected = i;
           burst = null;
           reply.clear();
         });
-        viewMemory(items[i]);
+        if (i < items.length) {
+          viewMemory(items[i]);
+        } else {
+          openCameraOnce();
+        }
       },
       itemBuilder: (context, index) {
+        if (index == items.length) return caughtUp(items.length);
         final item = items[index];
         final mine = item['author']['id'] ==
             ref.watch(authControllerProvider).valueOrNull?.id;
@@ -606,7 +593,9 @@ class _MemoriesState extends ConsumerState<MemoriesScreen> {
                     label: const Text('Delete memory'),
                   ),
                 Text(
-                  '${index + 1} / ${items.length}',
+                  index + 1 == items.length
+                      ? '${index + 1} / ${items.length} · swipe for the camera'
+                      : '${index + 1} / ${items.length}',
                   style: const TextStyle(color: Colors.grey),
                 ),
               ],
@@ -616,6 +605,45 @@ class _MemoriesState extends ConsumerState<MemoriesScreen> {
       },
     );
   }
+
+  /// The page after the last friend's snap: you're all caught up.
+  Widget caughtUp(int watched) => ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 72),
+        children: [
+          const Icon(Icons.photo_camera_rounded,
+              color: Color(0xffffb18d), size: 64),
+          const SizedBox(height: 24),
+          Text(
+            watched == 0 ? 'No new snaps from friends' : "You're all caught up",
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            watched == 0
+                ? 'Take a snap and share it with your friends.'
+                : 'You watched every snap. Now share yours.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.grey),
+          ),
+          const SizedBox(height: 28),
+          Center(
+            child: FilledButton.icon(
+              onPressed: capture,
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: const Text('Take a snap'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton.icon(
+              onPressed: openArchive,
+              icon: const Icon(Icons.grid_view_rounded),
+              label: const Text('Your snaps'),
+            ),
+          ),
+        ],
+      );
 }
 
 class MemoryCameraButton extends ConsumerWidget {

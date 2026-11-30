@@ -160,6 +160,68 @@ def restore_state(settings: Settings, workers: int = 8) -> None:
              restored, len(jobs), time.time() - started)
 
 
+# Files already uploaded by push_soon(): resolved path -> (size, mtime).
+_pushed: dict[str, tuple[int, float]] = {}
+_push_tasks: set[asyncio.Task] = set()
+
+
+def _bucket_key(settings: Settings, path: Path) -> tuple[str, bool] | None:
+    """(bucket key, private?) for a file under the media root or a private state folder."""
+    path = path.resolve()
+    for root, prefix in state_folders(settings):
+        with suppress(ValueError):
+            return prefix + path.relative_to(root.resolve()).as_posix(), True
+    with suppress(ValueError):
+        return path.relative_to(media_root(settings).resolve()).as_posix(), False
+    return None
+
+
+def push_files(settings: Settings, paths: list[Path]) -> int:
+    """Uploads freshly saved files right away. Returns how many were uploaded.
+
+    Private files (snaps, DM attachments) go to the private state bucket, the
+    rest to the media bucket, at the same keys the periodic sync uses, so a
+    restart or sleep straight after posting can't lose them.
+    """
+    media = store_from_settings(settings)
+    if media is None:
+        return 0
+    private = None
+    done = 0
+    try:
+        for path in paths:
+            target = _bucket_key(settings, path) if path.is_file() else None
+            if target is None:
+                continue
+            key, is_private = target
+            if is_private and private is None:
+                private = state_store_from_settings(settings)
+            st = path.stat()
+            try:
+                (private if is_private else media).put_file(key, path)
+            except Exception:  # the periodic sync retries it
+                log.exception("Could not upload %s now; it will sync on the next pass", key)
+                continue
+            _pushed[str(path.resolve())] = (st.st_size, st.st_mtime)
+            done += 1
+    finally:
+        if private is not None:
+            private.close()
+        media.close()
+    return done
+
+
+def push_soon(settings: Settings, *paths: Path | None) -> None:
+    """Starts uploading new files in the background (no-op without object storage)."""
+    files = [p for p in paths if p is not None]
+    if not files or not (settings.object_store_endpoint and settings.object_store_bucket
+                         and settings.object_store_access_key and settings.object_store_secret_key):
+        return
+    task = asyncio.get_running_loop().create_task(asyncio.to_thread(push_files, settings, files))
+    _push_tasks.add(task)
+    task.add_done_callback(_push_tasks.discard)
+
+
 class StateSync:
     """Uploads changed state and new media to the bucket."""
 
@@ -202,8 +264,12 @@ class StateSync:
             for root, prefix, target in targets:
                 for path in _files(root):
                     st = path.stat()
-                    if self._seen.get(path) == (st.st_size, st.st_mtime) or time.time() - st.st_mtime < 3:
+                    mark = (st.st_size, st.st_mtime)
+                    if self._seen.get(path) == mark or time.time() - st.st_mtime < 3:
                         continue  # unchanged, or still being written
+                    if _pushed.get(str(path.resolve())) == mark:
+                        self._seen[path] = mark  # uploaded when it was posted
+                        continue
                     target.put_file(prefix + path.relative_to(root).as_posix(), path)
                     self._seen[path] = (st.st_size, st.st_mtime)
                     uploads += 1
@@ -248,5 +314,7 @@ async def run(settings: Settings, interval: float = 60) -> None:
                 log.exception("Object storage sync failed")
     except asyncio.CancelledError:
         with suppress(Exception):
+            if _push_tasks:  # let uploads of just-posted files finish
+                await asyncio.wait(list(_push_tasks), timeout=20)
             await asyncio.to_thread(sync.run_once)  # final backup on shutdown
         raise

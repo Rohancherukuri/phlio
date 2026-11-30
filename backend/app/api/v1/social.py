@@ -397,6 +397,9 @@ async def create_memory(file: UploadFile = File(...), caption: str = Form(defaul
         source = root / uploaded['url'].removeprefix('/media/')
         source.replace(private / source.name)
         filename = source.name
+    # Keep the file in the private bucket straight away (not only on the next sync).
+    from app.infrastructure.media_sync import push_soon
+    push_soon(c.settings, private / filename)
     memory_id = 'social_memory:' + uuid.uuid4().hex
     saved = await c.graph.store.put(memory_id, dict(
         author=user.id, image_url='/social/memories/' + memory_id + '/photo',

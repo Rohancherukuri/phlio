@@ -215,6 +215,11 @@ async def create_moment(
         expires_at=(created + dt.timedelta(hours=duration_hours)).isoformat(),
     )
     saved = await c.graph.store.put(moment_id, row)
+    # Upload the photo/video (and cover) to the media bucket now, so the moment
+    # survives a restart or sleep before the next periodic sync.
+    from app.infrastructure.media_sync import push_soon
+    cover_file = folder / (identifier + "-cover.jpg")
+    push_soon(c.settings, target, cover_file if cover_file.exists() else None)
     if highlight.strip():
         await _add_to_highlight(c, user.id, moment_id, highlight.strip(), saved)
     from app.api.v1.profile_actions import fanout_later
