@@ -38,8 +38,10 @@ class V3 {
 /// Materials.
 const kMatte = 0, kHair = 1, kUnlit = 2, kGlass = 3, kMetal = 4, kSkin = 5;
 
-/// Animation groups.
-const gStatic = 0, gBody = 1, gHead = 2, gEyes = 3;
+/// Animation groups. The arms are their own groups so the GPU renderer can
+/// pose them (wave, cheer…) around the shoulders; the canvas renderer moves
+/// them with the body.
+const gStatic = 0, gBody = 1, gHead = 2, gEyes = 3, gArmL = 4, gArmR = 5;
 
 class Tri {
   Tri(this.a, this.b, this.c, this.color, this.kind, this.group, {this.pivot, this.twoSided = false, this.bias = 0});
@@ -54,8 +56,19 @@ class Tri {
 }
 
 class MeshBuilder {
+  MeshBuilder({this.detail = 1});
+
+  /// Tessellation: 1 is the faceted low-poly look the canvas renderer draws;
+  /// 2+ subdivides ellipsoids and lofts (no staggered rows) for the smooth,
+  /// GPU-lit avatar.
+  final int detail;
   final tris = <Tri>[];
   int group = gStatic;
+
+  /// The surface decals sit on (z in front of the face for a given x, y).
+  /// While set, decals and strokes follow its curve instead of being flat
+  /// cards, so they stay on the skin from every angle.
+  double Function(double x, double y)? wrap;
 
   /// Adds a triangle facing [out] (a direction) — winding is fixed here.
   /// Depth bias for everything added while it's set (see [Tri.bias]).
@@ -96,9 +109,12 @@ class MeshBuilder {
       double bias = 0,
       V3 Function(V3 unit, V3 p)? deform,
       bool Function(V3 centroid)? skip}) {
+    final smooth = detail > 1;
+    lat *= detail;
+    lon *= detail;
     V3 at(int i, int j) {
       final th = from + (to - from) * i / lat;
-      final ph = 2 * math.pi * j / lon + (i.isOdd ? math.pi / lon : 0); // staggered rows = faceted look
+      final ph = 2 * math.pi * j / lon + (!smooth && i.isOdd ? math.pi / lon : 0); // staggered rows = faceted look
       final u = V3(math.sin(th) * math.cos(ph), math.cos(th), math.sin(th) * math.sin(ph));
       final p = c + V3(u.x * rx, u.y * ry, u.z * rz);
       return deform == null ? p : deform(u, p);
@@ -135,6 +151,30 @@ class MeshBuilder {
   /// Rings along a path: [(centre, rx, rz)], capped at both ends.
   void loft(List<(V3, double, double)> path, Color color,
       {int seg = 7, bool capStart = true, bool capEnd = true, int kind = kMatte, List<Color>? colors}) {
+    if (detail > 1) {
+      // Smoother: more sides, and extra rings between the authored ones
+      // (Catmull-Rom through the centres), each keeping its section's colour.
+      seg *= detail;
+      final dense = <(V3, double, double)>[];
+      final denseColors = <Color>[];
+      for (var i = 0; i < path.length - 1; i++) {
+        final p0 = path[math.max(0, i - 1)].$1, p1 = path[i].$1, p2 = path[i + 1].$1;
+        final p3 = path[math.min(path.length - 1, i + 2)].$1;
+        final col = colors == null ? color : colors[math.min(i, colors.length - 1)];
+        for (var k = 0; k < detail; k++) {
+          final t = k / detail;
+          dense.add((
+            _catmull(p0, p1, p2, p3, t),
+            path[i].$2 + (path[i + 1].$2 - path[i].$2) * t,
+            path[i].$3 + (path[i + 1].$3 - path[i].$3) * t,
+          ));
+          denseColors.add(col);
+        }
+      }
+      dense.add(path.last);
+      path = dense;
+      colors = colors == null ? null : denseColors;
+    }
     final rings = <List<V3>>[];
     for (var i = 0; i < path.length; i++) {
       final prev = path[math.max(0, i - 1)].$1, next = path[math.min(path.length - 1, i + 1)].$1;
@@ -176,24 +216,40 @@ class MeshBuilder {
   /// sort can't tell layers this close apart once the head turns.
   void decal(List<Offset> pts, double z, Color color, {int kind = kUnlit, V3? pivot, double? bias}) {
     final c = pts.fold(Offset.zero, (s, p) => s + p) / pts.length.toDouble();
+    final at = _onSurface(c, z);
     for (var k = 0; k < pts.length; k++) {
       final a = pts[k], b = pts[(k + 1) % pts.length];
-      tri(V3(c.dx, c.dy, z), V3(a.dx, a.dy, z), V3(b.dx, b.dy, z), color,
-          out: const V3(0, 0, 1), kind: kind, pivot: pivot, bias: bias);
+      tri(at(c), at(a), at(b), color, out: const V3(0, 0, 1), kind: kind, pivot: pivot, bias: bias);
     }
+  }
+
+  /// Maps a decal point to 3D: flat at [z], or following [wrap]'s curve
+  /// with the same height above the surface as the decal's centre [c].
+  V3 Function(Offset) _onSurface(Offset c, double z) {
+    final w = wrap;
+    if (w == null) return (o) => V3(o.dx, o.dy, z);
+    final lift = z - w(c.dx, c.dy);
+    return (o) => V3(o.dx, o.dy, w(o.dx, o.dy) + lift);
   }
 
   /// A thick curved stroke (brows, smiles) as a strip of quads facing +z.
   void stroke(List<Offset> pts, double width, double z, Color color, {int kind = kUnlit, V3? pivot, double? bias}) {
+    final c = pts.fold(Offset.zero, (s, p) => s + p) / pts.length.toDouble();
+    final at = _onSurface(c, z);
     for (var i = 0; i < pts.length - 1; i++) {
       final a = pts[i], b = pts[i + 1];
       final d = b - a;
       final n = Offset(-d.dy, d.dx) / math.max(d.distance, 1e-6) * (width / 2);
-      final p = [a + n, b + n, b - n, a - n].map((o) => V3(o.dx, o.dy, z)).toList();
+      final p = [a + n, b + n, b - n, a - n].map(at).toList();
       tri(p[0], p[1], p[2], color, out: const V3(0, 0, 1), kind: kind, pivot: pivot, bias: bias);
       tri(p[0], p[2], p[3], color, out: const V3(0, 0, 1), kind: kind, pivot: pivot, bias: bias);
     }
   }
+}
+
+V3 _catmull(V3 p0, V3 p1, V3 p2, V3 p3, double t) {
+  final t2 = t * t, t3 = t2 * t;
+  return (p1 * 2 + (p2 - p0) * t + (p0 * 2 - p1 * 5 + p2 * 4 - p3) * t2 + (p1 * 3 - p0 - p2 * 3 + p3) * t3) * .5;
 }
 
 List<Offset> ellipsePts(Offset c, double rx, double ry, [int n = 10]) =>

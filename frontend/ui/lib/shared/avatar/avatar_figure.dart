@@ -43,13 +43,6 @@ Future<void> saveMyAvatar(AvatarConfig config) =>
 /// How much of the character the camera shows.
 enum AvatarFraming { full, bust, head }
 
-const _backdrops = <String, (Color, Color)>{
-  'studio': (Color(0xFF2BC4C9), Color(0xFFA9F0EB)),
-  'gradient': (Color(0xFF8D78FF), Color(0xFFE795D7)),
-  'sunset': (Color(0xFFFF8F5E), Color(0xFFFFD9A8)),
-  'mint': (Color(0xFF3CC4A3), Color(0xFFC9F7DD)),
-  'night': (Color(0xFF141A3A), Color(0xFF3E3282)),
-};
 
 // Mesh cache (built meshes by look).
 final _meshes = <String, List<Tri>>{};
@@ -64,11 +57,10 @@ List<Tri> _meshFor(AvatarConfig cfg) {
 }
 
 class _Shaders {
-  static ui.FragmentProgram? stage, shade;
+  static ui.FragmentProgram? shade;
   static Future<void>? loading;
   static Future<void> load() => loading ??= () async {
         try {
-          stage = await ui.FragmentProgram.fromAsset('assets/shaders/avatar_stage.frag');
           shade = await ui.FragmentProgram.fromAsset('assets/shaders/avatar_shade.frag');
         } catch (_) {}
       }();
@@ -111,7 +103,7 @@ class _AvatarFigureState extends State<AvatarFigure> with SingleTickerProviderSt
     super.initState();
     _ticker = createTicker(_tick);
     if (widget.animate) _ticker.start();
-    if (_Shaders.stage == null) {
+    if (_Shaders.shade == null) {
       _Shaders.load().then((_) {
         if (mounted) setState(() {});
       });
@@ -148,7 +140,7 @@ class _AvatarFigureState extends State<AvatarFigure> with SingleTickerProviderSt
     final w = widget.size, h = widget.size * 7 / 6;
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
     final mesh = _meshFor(widget.config);
-    final bg = widget.background ? _backdrops[widget.config.s('background')] : null;
+    final bg = widget.background ? avatarBackdrops[widget.config.s('background')] : null;
     Widget figure = CustomPaint(
       size: Size(w, h),
       painter: _FigurePainter(mesh, _t, _yaw + _spin, widget.framing, shadow: bg == null && widget.framing == AvatarFraming.full),
@@ -167,7 +159,7 @@ class _AvatarFigureState extends State<AvatarFigure> with SingleTickerProviderSt
       height: h,
       child: Stack(fit: StackFit.expand, children: [
         if (bg != null)
-          CustomPaint(painter: _StagePainter(bg.$1, bg.$2, _t, widget.framing == AvatarFraming.full ? .9 : -1)),
+          CustomPaint(painter: _StagePainter(bg.$1, bg.$2, widget.framing == AvatarFraming.full)),
         figure,
       ]),
     );
@@ -185,30 +177,27 @@ class _AvatarFigureState extends State<AvatarFigure> with SingleTickerProviderSt
   }
 }
 
+/// Flat backdrop: the wall colour, and for full-length framing a round
+/// plinth in the floor colour under the feet.
 class _StagePainter extends CustomPainter {
-  _StagePainter(this.top, this.bottom, this.t, this.floor);
-  final Color top, bottom;
-  final double t, floor;
+  _StagePainter(this.wall, this.floor, this.plinth);
+  final Color wall, floor;
+  final bool plinth;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final program = _Shaders.stage;
-    if (program == null) {
-      canvas.drawRect(rect, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [top, bottom]).createShader(rect));
-      return;
-    }
-    final s = program.fragmentShader();
-    final shadow = Color.lerp(top, const Color(0xFF4A2E8F), .7)!;
-    final v = [size.width, size.height, t, top.r, top.g, top.b, bottom.r, bottom.g, bottom.b, floor, shadow.r, shadow.g, shadow.b];
-    for (var i = 0; i < v.length; i++) {
-      s.setFloat(i, v[i]);
-    }
-    canvas.drawRect(rect, Paint()..shader = s);
+    canvas.drawRect(Offset.zero & size, Paint()..color = wall);
+    if (!plinth) return;
+    final w = size.width;
+    final top = Rect.fromCenter(center: Offset(w / 2, size.height * .935), width: w * .62, height: w * .12);
+    canvas.drawRect(Rect.fromLTRB(top.left, top.center.dy, top.right, top.center.dy + w * .03),
+        Paint()..color = Color.lerp(floor, const Color(0xFF000000), .12)!);
+    canvas.drawOval(top.translate(0, w * .03), Paint()..color = Color.lerp(floor, const Color(0xFF000000), .12)!);
+    canvas.drawOval(top, Paint()..color = floor);
   }
 
   @override
-  bool shouldRepaint(_StagePainter old) => old.t != t || old.top != top || old.bottom != bottom || old.floor != floor;
+  bool shouldRepaint(_StagePainter old) => old.wall != wall || old.floor != floor || old.plinth != plinth;
 }
 
 class _FigurePainter extends CustomPainter {
@@ -248,6 +237,8 @@ class _FigurePainter extends CustomPainter {
       var p = v;
       switch (tri.group) {
         case gBody:
+        case gArmL:
+        case gArmR:
           p = V3(p.x, p.y + breathe * .6, p.z);
         case gHead:
         case gEyes:
@@ -330,7 +321,7 @@ class _FigurePainter extends CustomPainter {
     b = math.min(1, b * (1 + cool * .25) + cool * .03);
     // Violet rim light on the edges, stronger on the left.
     final rim = math.pow(1 - n.z.clamp(0.0, 1.0), 2.4).toDouble() * (.55 + .45 * math.max(0, -n.x));
-    final rimAmt = (rim * .6).clamp(0.0, .6);
+    final rimAmt = (rim * .3).clamp(0.0, .3);
     r += (.68 - r) * rimAmt;
     g += (.44 - g) * rimAmt;
     b += (1.0 - b) * rimAmt;

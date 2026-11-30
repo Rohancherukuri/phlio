@@ -1,9 +1,10 @@
-// Build your Phlio avatar (like Bitmoji), in 3D: a live, low-poly,
-// toon-shaded preview on top (drag to spin it, double-tap to reset) and a
-// tab per part underneath — Skin, Face, Hair, Eyes, Brows, Mouth, Beard,
-// Glasses, Outfit, Extras, Background, plus Emotes (coming soon). Save
-// stores the look on your account; it then shows up as the Avatar sticker
-// in Moments and snaps.
+// Build your Phlio avatar in 3D. The live figure up top is GPU-rendered
+// with flutter_scene where the device supports Flutter GPU (soft studio
+// light, real shadows) and drawn by the canvas renderer otherwise; drag it
+// to turn it, pick a pose, and the camera moves to the part you're editing.
+// Underneath: a tab per part with colour palettes and option tiles, plus
+// undo / redo and shuffle. Save stores the look on your account; it then
+// shows up as the Avatar sticker in Moments and snaps.
 
 import 'dart:math' as math;
 
@@ -11,7 +12,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../design_system/colors.dart';
 import 'avatar_figure.dart';
+import 'avatar_scene.dart';
 
 Future<AvatarConfig?> openAvatarBuilder(BuildContext context) => Navigator.of(context, rootNavigator: true)
     .push<AvatarConfig>(MaterialPageRoute(builder: (_) => const AvatarBuilderScreen(), fullscreenDialog: true));
@@ -24,56 +27,89 @@ class AvatarBuilderScreen extends ConsumerStatefulWidget {
 }
 
 class _Tab {
-  const _Tab(this.label, this.icon, {this.option, this.colors = const [], this.framing = AvatarFraming.head});
+  const _Tab(this.label, {this.option, this.colors = const [], this.framing = AvatarFraming.head});
   final String label;
-  final IconData icon;
   final String? option; // key in avatarOptions
   final List<(String, String, List<Color>)> colors; // (key, label, palette)
-  final AvatarFraming framing; // how option previews are framed
+  final AvatarFraming framing; // where the camera goes, and how tiles are framed
 }
 
 const _tabs = [
-  _Tab('Skin', Icons.face_rounded, colors: [('skin', 'Skin tone', avatarSkinTones)], framing: AvatarFraming.bust),
-  _Tab('Face', Icons.face_6_rounded, option: 'face'),
-  _Tab('Hair', Icons.content_cut_rounded, option: 'hair', colors: [('hair_color', 'Hair colour', avatarHairColors)]),
-  _Tab('Eyes', Icons.visibility_rounded, option: 'eyes', colors: [('eye_color', 'Eye colour', avatarEyeColors)]),
-  _Tab('Brows', Icons.remove_rounded, option: 'brows'),
-  _Tab('Mouth', Icons.sentiment_satisfied_rounded, option: 'mouth'),
-  _Tab('Beard', Icons.face_retouching_natural_rounded, option: 'beard'),
-  _Tab('Glasses', Icons.visibility_outlined, option: 'glasses'),
-  _Tab('Outfit', Icons.checkroom_rounded,
+  _Tab('Skin', colors: [('skin', 'Skin tone', avatarSkinTones)], framing: AvatarFraming.bust),
+  _Tab('Face', option: 'face'),
+  _Tab('Hair', option: 'hair', colors: [('hair_color', 'Colour', avatarHairColors)]),
+  _Tab('Eyes', option: 'eyes', colors: [('eye_color', 'Colour', avatarEyeColors)]),
+  _Tab('Brows', option: 'brows'),
+  _Tab('Mouth', option: 'mouth'),
+  _Tab('Beard', option: 'beard'),
+  _Tab('Glasses', option: 'glasses'),
+  _Tab('Outfit',
       option: 'top',
       framing: AvatarFraming.full,
       colors: [
-        ('top_color', 'Main colour', avatarClothColors),
+        ('top_color', 'Main', avatarClothColors),
         ('accent_color', 'Accent', avatarClothColors),
         ('pants_color', 'Trousers', avatarClothColors),
       ]),
-  _Tab('Extras', Icons.auto_awesome_rounded, option: 'accessory', framing: AvatarFraming.bust),
-  _Tab('Background', Icons.wallpaper_rounded, option: 'background', framing: AvatarFraming.full),
-  _Tab('Emotes', Icons.emoji_emotions_outlined),
+  _Tab('Extras', option: 'accessory', framing: AvatarFraming.bust),
+  _Tab('Backdrop', option: 'background', framing: AvatarFraming.full),
 ];
 
-String _label(String v) => v == 'none' ? 'None' : v.split('_').map((w) => w[0].toUpperCase() + w.substring(1)).join(' ');
+String _label(String option, String v) {
+  if (v == 'none') return 'None';
+  if (option == 'background' && v == 'gradient') return 'Lilac';
+  return v.split('_').map((w) => w[0].toUpperCase() + w.substring(1)).join(' ');
+}
 
 class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
-  AvatarConfig? cfg;
+  // Undo history: every change is a new entry; [_at] is the one shown.
+  final _history = <AvatarConfig>[];
+  int _at = 0;
+  String? _savedKey;
   int tab = 0;
+  AvatarPose pose = AvatarPose.idle;
   bool saving = false;
+
+  AvatarConfig? get cfg => _history.isEmpty ? null : _history[_at];
+  bool get _dirty => cfg != null && cfg!.key != _savedKey;
 
   @override
   void initState() {
     super.initState();
-    ref.read(myAvatarProvider.future).then((value) {
-      if (mounted) setState(() => cfg = value ?? AvatarConfig(null));
-    }, onError: (_) {
-      if (mounted) setState(() => cfg = AvatarConfig(null));
+    ref.read(myAvatarProvider.future).then((value) => _load(value ?? AvatarConfig(null)),
+        onError: (_) => _load(AvatarConfig(null)));
+  }
+
+  void _load(AvatarConfig value) {
+    if (!mounted) return;
+    setState(() {
+      _history
+        ..clear()
+        ..add(value);
+      _at = 0;
+      _savedKey = value.key;
+    });
+  }
+
+  void _push(AvatarConfig next) {
+    if (next.key == cfg?.key) return;
+    setState(() {
+      _history
+        ..removeRange(_at + 1, _history.length)
+        ..add(next);
+      if (_history.length > 60) _history.removeAt(0);
+      _at = _history.length - 1;
     });
   }
 
   void _set(String key, Object value) {
     HapticFeedback.selectionClick();
-    setState(() => cfg = cfg!.copyWith(key, value));
+    _push(cfg!.copyWith(key, value));
+  }
+
+  void _step(int by) {
+    HapticFeedback.selectionClick();
+    setState(() => _at = (_at + by).clamp(0, _history.length - 1).toInt());
   }
 
   void _shuffle() {
@@ -97,7 +133,7 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
         .copyWith('accent_color', hexOf(pick(avatarClothColors)))
         .copyWith('pants_color', hexOf(pick(avatarClothColors)));
     HapticFeedback.mediumImpact();
-    setState(() => cfg = next);
+    _push(next);
   }
 
   Future<void> _save() async {
@@ -105,194 +141,504 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
     try {
       await saveMyAvatar(cfg!);
       ref.invalidate(myAvatarProvider);
+      _savedKey = cfg!.key;
       if (mounted) Navigator.pop(context, cfg);
     } catch (_) {
       if (mounted) {
         setState(() => saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save your avatar. Try again.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Could not save your avatar. Check your connection and try again.')));
       }
     }
   }
 
-  void _openTab(int i) {
-    setState(() => tab = i);
-    if (_tabs[i].label == 'Emotes') {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Emotes are coming soon')));
+  Future<void> _close() async {
+    if (!_dirty) {
+      Navigator.pop(context);
+      return;
+    }
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: PhlioColors.surfaceElevated,
+        title: const Text('Discard changes?'),
+        content: const Text('Your avatar keeps its last saved look.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep editing')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Discard')),
+        ],
+      ),
+    );
+    if (leave == true && mounted) {
+      _savedKey = cfg?.key; // let the pop through
+      Navigator.pop(context);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = cfg;
-    return Scaffold(
-      backgroundColor: const Color(0xFF0E1118),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF0E1118),
-        title: const Text('Your avatar'),
-        actions: [
-          IconButton(tooltip: 'Surprise me', icon: const Icon(Icons.casino_outlined), onPressed: c == null ? null : _shuffle),
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: FilledButton(
-              onPressed: c == null || saving ? null : _save,
-              child: saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Save'),
-            ),
-          ),
-        ],
+    final t = _tabs[tab];
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: Scaffold(
+        backgroundColor: PhlioColors.background,
+        body: SafeArea(
+          bottom: false,
+          child: c == null
+              ? const Center(child: SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.4)))
+              : Column(children: [
+                  _header(),
+                  Expanded(
+                    flex: 11,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                      child: _stage(c, t),
+                    ),
+                  ),
+                  Expanded(flex: 10, child: _panel(c, t)),
+                ]),
+        ),
       ),
-      body: c == null
-          ? const Center(child: CircularProgressIndicator())
-          : Column(children: [
-              Expanded(
-                flex: 6,
-                child: LayoutBuilder(builder: (context, box) {
-                  final size = math.min(box.maxWidth * .92, box.maxHeight * 6 / 7 * .96);
-                  return Center(
-                    child: Stack(alignment: Alignment.bottomCenter, children: [
-                      AvatarFigure(config: c, size: size, interactive: true),
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 8),
-                        child: Text('Drag to spin', style: TextStyle(color: Colors.white70, fontSize: 11.5)),
-                      ),
-                    ]),
-                  );
-                }),
-              ),
-              SizedBox(
-                height: 64,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  itemCount: _tabs.length,
-                  itemBuilder: (_, i) {
-                    final t = _tabs[i];
-                    final on = i == tab;
-                    return GestureDetector(
-                      onTap: () => _openTab(i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        width: 70,
-                        margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: on ? const Color(0xFF8D78FF) : const Color(0xFF1C212B),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(t.icon, color: Colors.white, size: 20),
-                          const SizedBox(height: 2),
-                          Text(t.label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
-                        ]),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              Expanded(flex: 5, child: _panel(c, _tabs[tab])),
-            ]),
     );
   }
 
-  Widget _panel(AvatarConfig c, _Tab t) {
-    if (t.label == 'Emotes') {
-      return const Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.emoji_emotions_outlined, color: Color(0xFF8D78FF), size: 48),
-          SizedBox(height: 10),
-          Text('Emotes are coming soon', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
-          SizedBox(height: 4),
-          Text('Waves, dances and reactions for your avatar.', style: TextStyle(color: Colors.white60)),
+  Widget _header() => Padding(
+        padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
+        child: Row(children: [
+          IconButton(tooltip: 'Close', onPressed: _close, icon: const Icon(Icons.close_rounded)),
+          const SizedBox(width: 2),
+          const Expanded(
+            child: Text('Avatar',
+                style: TextStyle(color: PhlioColors.textPrimary, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -.2)),
+          ),
+          IconButton(
+            tooltip: 'Undo',
+            onPressed: _at > 0 ? () => _step(-1) : null,
+            icon: const Icon(Icons.undo_rounded),
+          ),
+          IconButton(
+            tooltip: 'Redo',
+            onPressed: _at < _history.length - 1 ? () => _step(1) : null,
+            icon: const Icon(Icons.redo_rounded),
+          ),
+          const SizedBox(width: 6),
+          FilledButton(
+            onPressed: saving ? null : _save,
+            style: FilledButton.styleFrom(
+              backgroundColor: PhlioColors.textPrimary,
+              foregroundColor: PhlioColors.background,
+              disabledBackgroundColor: PhlioColors.surfaceElevated,
+              minimumSize: const Size(76, 40),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+            ),
+            child: saving
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Save'),
+          ),
         ]),
       );
-    }
-    return ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 24), children: [
-      for (final (key, label, palette) in t.colors) ...[
-        Text(label, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700, fontSize: 12.5)),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 44,
-          child: ListView(scrollDirection: Axis.horizontal, children: [
-            for (final color in palette)
-              GestureDetector(
-                onTap: () => _set(key, hexOf(color)),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  margin: const EdgeInsets.only(right: 10),
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                        color: c.s(key).toUpperCase() == hexOf(color) ? Colors.white : Colors.white24,
-                        width: c.s(key).toUpperCase() == hexOf(color) ? 3 : 1),
-                  ),
-                ),
-              ),
-          ]),
+
+  Widget _stage(AvatarConfig c, _Tab t) {
+    final light = _lightBackdrop(c);
+    final ink = light ? const Color(0xFF111925) : PhlioColors.textPrimary;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: Stack(fit: StackFit.expand, children: [
+        AvatarStageView(config: c, framing: t.framing, pose: pose),
+        Positioned(
+          left: 16,
+          top: 14,
+          child: IgnorePointer(
+            child: Text('Drag to turn',
+                style: TextStyle(color: ink.withValues(alpha: .6), fontSize: 12, fontWeight: FontWeight.w600)),
+          ),
         ),
-        const SizedBox(height: 12),
+        Positioned(
+          right: 10,
+          top: 8,
+          child: _RoundButton(icon: Icons.shuffle_rounded, label: 'Shuffle', light: light, onTap: _shuffle),
+        ),
+        Positioned(
+          left: 10,
+          right: 10,
+          bottom: 12,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final p in AvatarPose.values) ...[
+              _PoseChip(
+                pose: p,
+                selected: p == pose,
+                light: light,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => pose = p);
+                },
+              ),
+              if (p != AvatarPose.values.last) const SizedBox(width: 6),
+            ],
+          ]),
+          ),
+        ),
+        // Hairline frame drawn over the content.
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.white.withValues(alpha: .07)),
+              borderRadius: BorderRadius.circular(28),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  bool _lightBackdrop(AvatarConfig c) {
+    final wall = avatarBackdrops[c.s('background')]?.$1;
+    return wall != null && wall.computeLuminance() > .4;
+  }
+
+  Widget _panel(AvatarConfig c, _Tab t) => DecoratedBox(
+        decoration: const BoxDecoration(
+          color: PhlioColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(children: [
+          SizedBox(
+            height: 52,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+              itemCount: _tabs.length,
+              itemBuilder: (_, i) => _TabLabel(
+                label: _tabs[i].label,
+                selected: i == tab,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => tab = i);
+                },
+              ),
+            ),
+          ),
+          const Divider(height: 1, thickness: 1, color: PhlioColors.border),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              child: KeyedSubtree(key: ValueKey(tab), child: _options(c, t)),
+            ),
+          ),
+        ]),
+      );
+
+  Widget _options(AvatarConfig c, _Tab t) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 20 + bottom), children: [
+      for (final (key, label, palette) in t.colors) ...[
+        _SectionLabel(label),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 42,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: palette.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) => _Swatch(
+              color: palette[i],
+              selected: c.s(key).toUpperCase() == hexOf(palette[i]),
+              onTap: () => _set(key, hexOf(palette[i])),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
       ],
       if (t.label == 'Skin') ...[
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: c.flag('blush'),
-          onChanged: (v) => _set('blush', v),
-          title: const Text('Blush', style: TextStyle(color: Colors.white)),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: c.flag('freckles'),
-          onChanged: (v) => _set('freckles', v),
-          title: const Text('Freckles', style: TextStyle(color: Colors.white)),
-        ),
+        const _SectionLabel('Details'),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, children: [
+          _Toggle(label: 'Blush', on: c.flag('blush'), onTap: () => _set('blush', !c.flag('blush'))),
+          _Toggle(label: 'Freckles', on: c.flag('freckles'), onTap: () => _set('freckles', !c.flag('freckles'))),
+        ]),
       ],
-      if (t.option != null)
+      if (t.option != null) ...[
+        if (t.colors.isNotEmpty) ...[
+          const _SectionLabel('Style'),
+          const SizedBox(height: 10),
+        ],
         GridView.count(
-          crossAxisCount: 4,
+          crossAxisCount: 3,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          childAspectRatio: .74,
+          childAspectRatio: .82,
           children: [
             for (final value in avatarOptions[t.option]!)
-              GestureDetector(
+              _OptionTile(
+                label: _label(t.option!, value),
+                selected: c.s(t.option!) == value,
                 onTap: () => _set(t.option!, value),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1C212B),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: c.s(t.option!) == value ? const Color(0xFF8D78FF) : Colors.transparent, width: 2.5),
-                  ),
-                  child: Column(children: [
-                    // A small, still 3D preview with this choice.
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: FittedBox(
-                          child: AvatarFigure(
-                            config: c.copyWith(t.option!, value),
-                            size: 96,
-                            animate: false,
-                            background: t.option == 'background',
-                            framing: t.framing,
-                          ),
-                        ),
+                child: t.option == 'background'
+                    ? _BackdropPreview(value)
+                    : AvatarFigure(
+                        config: c.copyWith(t.option!, value),
+                        size: 96,
+                        animate: false,
+                        background: false,
+                        framing: t.framing,
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(_label(value),
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
-                    ),
-                  ]),
-                ),
               ),
           ],
         ),
+      ],
     ]);
+  }
+}
+
+// ------------------------------------------------------------------ pieces
+
+class _TabLabel extends StatelessWidget {
+  const _TabLabel({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 150),
+              style: TextStyle(
+                color: selected ? PhlioColors.textPrimary : PhlioColors.textMuted,
+                fontSize: 14.5,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              ),
+              child: Text(label),
+            ),
+            const SizedBox(height: 8),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              height: 2.5,
+              width: selected ? 22 : 0,
+              decoration: BoxDecoration(color: PhlioColors.brandViolet, borderRadius: BorderRadius.circular(2)),
+            ),
+          ]),
+        ),
+      );
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(text.toUpperCase(),
+      style: const TextStyle(color: PhlioColors.textMuted, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.1));
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch({required this.color, required this.selected, required this.onTap});
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        label: 'Colour ${hexOf(color)}',
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: 42,
+            height: 42,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: selected ? PhlioColors.textPrimary : Colors.transparent, width: 2),
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withValues(alpha: .08)),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _Toggle extends StatelessWidget {
+  const _Toggle({required this.label, required this.on, required this.onTap});
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: on ? PhlioColors.textPrimary : PhlioColors.surfaceElevated,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(on ? Icons.check_rounded : Icons.add_rounded,
+                size: 16, color: on ? PhlioColors.background : PhlioColors.textSecondary),
+            const SizedBox(width: 6),
+            Text(label,
+                style: TextStyle(
+                    color: on ? PhlioColors.background : PhlioColors.textSecondary, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      );
+}
+
+class _OptionTile extends StatelessWidget {
+  const _OptionTile({required this.label, required this.selected, required this.onTap, required this.child});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            decoration: BoxDecoration(
+              color: PhlioColors.surfaceInput,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: selected ? PhlioColors.brandViolet : PhlioColors.surfaceInput, width: 2),
+            ),
+            child: Column(children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  child: FittedBox(child: child),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 4, 6, 9),
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected ? PhlioColors.textPrimary : PhlioColors.textSecondary,
+                      fontSize: 12.5,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    )),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// A backdrop option: its wall and plinth colours.
+class _BackdropPreview extends StatelessWidget {
+  const _BackdropPreview(this.value);
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = avatarBackdrops[value];
+    return SizedBox(
+      width: 96,
+      height: 96,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(children: [
+          Positioned.fill(child: ColoredBox(color: colors?.$1 ?? PhlioColors.background)),
+          if (colors != null)
+            Positioned(
+              left: 18,
+              right: 18,
+              bottom: 16,
+              height: 14,
+              child: DecoratedBox(
+                  decoration: BoxDecoration(color: colors.$2, borderRadius: const BorderRadius.all(Radius.elliptical(60, 7)))),
+            )
+          else
+            const Center(child: Icon(Icons.block_rounded, color: PhlioColors.textMuted, size: 26)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({required this.icon, required this.label, required this.light, required this.onTap});
+  final IconData icon;
+  final String label;
+  final bool light;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: label,
+        child: Material(
+          color: light ? Colors.white.withValues(alpha: .7) : PhlioColors.surface.withValues(alpha: .85),
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 42,
+              height: 42,
+              child: Icon(icon, size: 20, color: light ? const Color(0xFF111925) : PhlioColors.textPrimary),
+            ),
+          ),
+        ),
+      );
+}
+
+class _PoseChip extends StatelessWidget {
+  const _PoseChip({required this.pose, required this.selected, required this.light, required this.onTap});
+  final AvatarPose pose;
+  final bool selected, light;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final idleBg = light ? Colors.white.withValues(alpha: .7) : PhlioColors.surface.withValues(alpha: .85);
+    final idleFg = light ? const Color(0xFF111925) : PhlioColors.textSecondary;
+    final onBg = light ? const Color(0xFF111925) : PhlioColors.textPrimary;
+    final onFg = light ? PhlioColors.textPrimary : PhlioColors.background;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          decoration: BoxDecoration(color: selected ? onBg : idleBg, borderRadius: BorderRadius.circular(12)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(pose.icon, size: 15, color: selected ? onFg : idleFg),
+            const SizedBox(width: 5),
+            Text(pose.label,
+                style: TextStyle(color: selected ? onFg : idleFg, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      ),
+    );
   }
 }

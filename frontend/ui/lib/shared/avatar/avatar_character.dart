@@ -59,6 +59,18 @@ const avatarClothColors = [
   Color(0xFFF5636B), Color(0xFF39D98A), Color(0xFFF6D365), Color(0xFF1C1F26), Color(0xFFEDEFF3), Color(0xFF7A4B2A),
 ];
 
+/// Backdrops: (wall, floor) as flat colours, no gradients. 'none' has no
+/// entry: the avatar stands on its shadow over whatever is behind it. The
+/// keys are stored on accounts, so 'gradient' keeps its name (shown as
+/// "Lilac").
+const avatarBackdrops = <String, (Color, Color)>{
+  'studio': (Color(0xFF1A2433), Color(0xFF263142)),
+  'gradient': (Color(0xFFB7AAFF), Color(0xFF9C8CF5)),
+  'sunset': (Color(0xFFFFC9AD), Color(0xFFF2AC88)),
+  'mint': (Color(0xFFA6E8E1), Color(0xFF7FD6CC)),
+  'night': (Color(0xFF0E1522), Color(0xFF1A2433)),
+};
+
 class AvatarConfig {
   AvatarConfig(Map<String, dynamic>? json) : values = {..._defaults, ...?json};
 
@@ -90,9 +102,10 @@ class AvatarConfig {
 const _headC = V3(0.0, 3.55, 0);
 const _ink = Color(0xFF1B1720);
 
-/// Builds the full character.
-List<Tri> buildAvatarMesh(AvatarConfig cfg) {
-  final m = MeshBuilder();
+/// Builds the full character. [detail] above 1 gives the smooth,
+/// subdivided mesh the GPU renderer uses (see avatar_scene.dart).
+List<Tri> buildAvatarMesh(AvatarConfig cfg, {int detail = 1}) {
+  final m = MeshBuilder(detail: detail);
   final skin = cfg.color('skin', const Color(0xFFE0A47A));
   final hair = cfg.color('hair_color', const Color(0xFF1E2230));
   final top = cfg.color('top_color', const Color(0xFF2F6FD6));
@@ -174,6 +187,7 @@ List<Tri> buildAvatarMesh(AvatarConfig cfg) {
   final sleeveLong = outfit != 'tee' && outfit != 'dress';
   final sleeve = switch (outfit) { 'suit' => shirt, _ => top };
   for (final sx in [-1.0, 1.0]) {
+    m.group = sx < 0 ? gArmL : gArmR;
     m.ellipsoid(V3(sx * .66, 2.64, 0), .21, .2, .21, outfit == 'dress' ? skin : (outfit == 'suit' ? top : sleeve), lat: 4, lon: 8);
     final upper = [(V3(sx * .7, 2.6, 0), .165, .165), (V3(sx * .8, 2.0, .02), .145, .145)];
     final fore = [(V3(sx * .8, 2.0, .02), .14, .14), (V3(sx * .86, 1.5, .06), .12, .12)];
@@ -194,6 +208,7 @@ List<Tri> buildAvatarMesh(AvatarConfig cfg) {
     if (sleeveLong) m.loft([(V3(sx * .85, 1.58, .06), .13, .13), (V3(sx * .86, 1.48, .06), .13, .13)], _dark(sleeve, .15), seg: 7);
     m.ellipsoid(V3(sx * .88, 1.34, .08), .15, .17, .13, skin, lat: 4, lon: 7, kind: kSkin);
   }
+  m.group = gBody;
 
   // Outfit details on the front of the torso (drawn over it).
   m.bias = .05;
@@ -264,7 +279,10 @@ List<Tri> buildAvatarMesh(AvatarConfig cfg) {
   m.wedge(V3(0, _headC.y - .07, nz - .03), V3(0, _headC.y - .16, nz + .07), .05, _dark(skin, .03), kind: kSkin, flat: .8);
   m.bias = 0;
 
+  // Face decals follow the head's curve.
+  m.wrap = surfZ;
   _face(m, cfg, skin, hair, rx, ry, surfZ);
+  m.wrap = null;
   _beard(m, cfg, hair, rx, ry, rz, jaw, headDeform);
   _hair(m, cfg, hair, rx, ry, rz);
   _glasses(m, cfg, rx, surfZ);
