@@ -11,7 +11,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../design_system/colors.dart';
 
 enum PhlioPlatform {
   pay('Pay', Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded),
@@ -29,16 +28,19 @@ enum PhlioPlatform {
   final IconData icon;
   final IconData activeIcon;
 
-  /// The domain accent color used across the tray, home grid and explore.
+  /// The platform's colour in the tray, the bottom bar and onboarding.
+  /// Same as its notification colour (`NotifPlatform` in
+  /// shared/notifications/notification_center.dart), so a platform looks the
+  /// same in the bottom bar as in its notifications.
   Color get color => switch (this) {
-        PhlioPlatform.pay => PhlioColors.domainPay,
-        PhlioPlatform.social => PhlioColors.domainSocial,
-        PhlioPlatform.rooms => PhlioColors.domainRooms,
-        PhlioPlatform.book => PhlioColors.domainBook,
-        PhlioPlatform.shop => PhlioColors.domainShop,
-        PhlioPlatform.stream => PhlioColors.domainStream,
-        PhlioPlatform.news => PhlioColors.domainNews,
-        PhlioPlatform.agent => PhlioColors.brandOrange,
+        PhlioPlatform.pay => const Color(0xFFF6C343),
+        PhlioPlatform.social => const Color(0xFF8D78FF),
+        PhlioPlatform.rooms => const Color(0xFF3DD6C6),
+        PhlioPlatform.book => const Color(0xFFE795D7),
+        PhlioPlatform.shop => const Color(0xFFFF9F5A),
+        PhlioPlatform.stream => const Color(0xFFFF4D5E),
+        PhlioPlatform.news => const Color(0xFF4C9BFF),
+        PhlioPlatform.agent => const Color(0xFFFFB58F),
       };
 
   bool get isAvailable => true;
