@@ -107,17 +107,33 @@ float halftone(vec2 frag, float v, float cell, float angle) {
   return smoothstep(r + 0.06, r - 0.06, length(f));
 }
 
+// One of 16 palette colours. Early returns, not a chained ?: (nested
+// ternaries go too deep for the Skia backend).
+vec3 paletteColour(int i) {
+  if (i == 0) return vec3(0.0);
+  if (i == 1) return vec3(1.0);
+  if (i == 2) return vec3(0.53, 0.0, 0.0);
+  if (i == 3) return vec3(0.67, 1.0, 0.93);
+  if (i == 4) return vec3(0.8, 0.27, 0.8);
+  if (i == 5) return vec3(0.0, 0.8, 0.33);
+  if (i == 6) return vec3(0.0, 0.0, 0.67);
+  if (i == 7) return vec3(0.93, 0.93, 0.47);
+  if (i == 8) return vec3(0.87, 0.53, 0.33);
+  if (i == 9) return vec3(0.4, 0.27, 0.0);
+  if (i == 10) return vec3(1.0, 0.47, 0.47);
+  if (i == 11) return vec3(0.2);
+  if (i == 12) return vec3(0.47);
+  if (i == 13) return vec3(0.67, 1.0, 0.4);
+  if (i == 14) return vec3(0.0, 0.53, 1.0);
+  return vec3(0.73);
+}
+
 // Palette: nearest of a few colours (8-bit look).
 vec3 palette8(vec3 c) {
   vec3 best = vec3(0.0);
   float bd = 9.0;
   for (int i = 0; i < 16; i++) {
-    float f = float(i);
-    vec3 p = f < 1.0 ? vec3(0.0) : f < 2.0 ? vec3(1.0) : f < 3.0 ? vec3(0.53, 0.0, 0.0) : f < 4.0 ? vec3(0.67, 1.0, 0.93)
-           : f < 5.0 ? vec3(0.8, 0.27, 0.8) : f < 6.0 ? vec3(0.0, 0.8, 0.33) : f < 7.0 ? vec3(0.0, 0.0, 0.67)
-           : f < 8.0 ? vec3(0.93, 0.93, 0.47) : f < 9.0 ? vec3(0.87, 0.53, 0.33) : f < 10.0 ? vec3(0.4, 0.27, 0.0)
-           : f < 11.0 ? vec3(1.0, 0.47, 0.47) : f < 12.0 ? vec3(0.2) : f < 13.0 ? vec3(0.47) : f < 14.0 ? vec3(0.67, 1.0, 0.4)
-           : f < 15.0 ? vec3(0.0, 0.53, 1.0) : vec3(0.73);
+    vec3 p = paletteColour(i);
     float d = distance(c, p);
     if (d < bd) {
       bd = d;

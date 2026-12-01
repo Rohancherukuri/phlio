@@ -1,25 +1,22 @@
-// Phlio avatar on the GPU — the same character as avatar_character.dart,
-// rendered with flutter_scene (Flutter GPU):
+// Phlio avatar on the GPU, built from the modular kit (avatar_kit.dart):
+// each choice is a small GLB part, loaded once and kept, so changing hair or
+// a top swaps one node instead of rebuilding the character.
 //
-//   * The procedural mesh is built at a higher tessellation (detail 2) and
-//     split into nodes by animation group: legs, body, both arms (posed
-//     around the shoulders), head (around the neck) and each eye (blinks
-//     around its own pivot).
-//   * Within a node, triangles are grouped by material kind into meshes with
-//     smooth normals (a 48° crease keeps hair locks and lapels crisp) and
-//     linear vertex colours, lit by physically based materials: soft skin,
-//     cloth with a little sheen, clear-coated hair, metal, tinted glass.
-//   * Face decals (eyes, brows, mouth) follow the head's curve and get a
-//     depth layer each, so stacked layers never fight.
-//   * Studio light: the default image-based lighting plus one soft
-//     shadow-casting key light, ground-truth ambient occlusion and a flat
-//     plinth that catches the shadow. No bloom, no glow.
+//   * Parts are added under one figure node. Nodes named "rig:…" are the
+//     joints: legs, torso (breathing), arms (posed at the shoulders), head
+//     (turns and nods at the neck) and eyes (blink).
+//   * Every part's materials are named after colour slots; they are swapped
+//     for this stage's shared materials, so a colour change is one value on
+//     one material — no rebuild, no reload.
+//   * Studio light: soft image-based light plus one shadow-casting key,
+//     ground-truth AO, a flat plinth. Adaptive quality holds the frame rate:
+//     the engine lowers render scale before frames drop below the target.
 //
-// Devices without Flutter GPU fall back to the canvas renderer
-// (AvatarFigure) automatically — see [AvatarStageView].
+// Without Flutter GPU the builder still works from the option thumbnails;
+// the stage says the 3D preview needs a newer device.
 
+import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -27,7 +24,7 @@ import 'package:flutter_scene/scene.dart' as fs;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import 'avatar_figure.dart';
-import 'avatar_mesh.dart';
+import 'avatar_kit.dart';
 
 /// What the avatar is doing.
 enum AvatarPose {
@@ -52,291 +49,252 @@ class AvatarGpu {
           await fs.Scene.preload().timeout(const Duration(seconds: 10));
           return available = true;
         } catch (error) {
-          debugPrint('Avatar: GPU renderer unavailable, using the canvas renderer ($error)');
+          debugPrint('Avatar: GPU renderer unavailable ($error)');
           return available = false;
         }
       }();
 }
 
-// ------------------------------------------------------------------ mesh → GPU
+// ------------------------------------------------------------------ materials
 
-const _headPivot = V3(0, 3.1, 0);
-V3 _shoulder(double sx) => V3(sx * .66, 2.64, 0);
+double _lin(double c) => c <= .04045 ? c / 12.92 : math.pow((c + .055) / 1.055, 2.4).toDouble();
+vm.Vector3 _rgb(Color c) => vm.Vector3(_lin(c.r), _lin(c.g), _lin(c.b));
+vm.Vector4 _rgba(Color c, [double? a]) => vm.Vector4(_lin(c.r), _lin(c.g), _lin(c.b), a ?? c.a);
 
-/// One mesh's worth of triangles: same node, material kind, sidedness and
-/// depth layer.
-class _Part {
-  _Part(this.kind, this.twoSided, this.layer);
-  final int kind, layer;
-  final bool twoSided;
-  final points = <V3>[];
-  final colors = <Color>[];
-}
-
-/// A node of the figure (pivot in figure space) and its parts.
-class _Group {
-  _Group(this.pivot);
-  final V3 pivot;
-  final parts = <String, _Part>{};
-}
-
-/// CPU-side arrays for one look, cached so flipping between options is cheap.
-class _Built {
-  _Built(this.groups);
-  final Map<String, (V3 pivot, List<(int kind, bool twoSided, int layer, Float32List pos, Float32List nor, Float32List col)>)>
-      groups;
-}
-
-final _built = <String, _Built>{};
-
-_Built _build(AvatarConfig cfg) {
-  final hit = _built.remove(cfg.key);
-  if (hit != null) return _built[cfg.key] = hit;
-  final tris = buildAvatarMesh(cfg, detail: 2);
-
-  final groups = <String, _Group>{};
-  _Group group(String id, V3 pivot) => groups[id] ??= _Group(pivot);
-  // Depth layers: decals and front details carry a sort bias for the canvas
-  // renderer; here each distinct bias within a node becomes a layer.
-  final biases = <String, List<double>>{};
-  (String, V3) home(Tri t) => switch (t.group) {
-        gBody => ('body', const V3(0, 0, 0)),
-        gArmL => ('armL', _shoulder(-1)),
-        gArmR => ('armR', _shoulder(1)),
-        gHead => ('head', _headPivot),
-        gEyes when t.pivot != null => (
-            'eye:${t.pivot!.x.toStringAsFixed(3)}',
-            t.pivot!,
-          ),
-        gEyes => ('head', _headPivot),
-        _ => ('legs', const V3(0, 0, 0)),
-      };
-  for (final t in tris) {
-    if (t.bias > 0) (biases[home(t).$1] ??= []).add(t.bias);
+Color _hex(Object? v, Color fallback) {
+  if (v is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v)) {
+    return Color(0xFF000000 | int.parse(v.substring(1), radix: 16));
   }
-  final ranks = {
-    for (final e in biases.entries) e.key: (e.value.toSet().toList()..sort()),
+  return fallback;
+}
+
+/// The shared material for each colour slot of the kit.
+class _Slots {
+  _Slots() {
+    for (final e in _look.entries) {
+      final (rough, metal, sheen, clear) = e.value;
+      final m = fs.PhysicallyBasedMaterial()
+        ..name = e.key
+        ..roughnessFactor = rough
+        ..metallicFactor = metal;
+      if (sheen > 0) {
+        m
+          ..sheenColor = vm.Vector4(sheen, sheen, sheen * 1.05, 1)
+          ..sheenRoughness = .6;
+      }
+      if (clear > 0) {
+        m
+          ..clearcoat = clear
+          ..clearcoatRoughness = .3;
+      }
+      if (e.key == 'lens') m.alphaMode = fs.AlphaMode.blend;
+      // Face details sit on the skin: draw them over it where they touch.
+      if (const {'ink', 'iris', 'eye_white', 'shine', 'mouth', 'teeth', 'tongue', 'blush'}.contains(e.key)) {
+        m.depthLayer = e.key == 'shine' || e.key == 'teeth' || e.key == 'tongue' ? 2 : 1;
+      }
+      byName[e.key] = m;
+    }
+  }
+
+  // slot: (roughness, metallic, sheen, clearcoat)
+  static const _look = <String, (double, double, double, double)>{
+    'skin': (.56, 0, .10, 0), 'hair': (.46, 0, 0, .25), 'ink': (.14, 0, 0, .4), 'iris': (.2, 0, 0, .4),
+    'eye_white': (.25, 0, 0, .3), 'shine': (.1, 0, 0, 0), 'mouth': (.6, 0, 0, 0), 'teeth': (.3, 0, 0, 0),
+    'tongue': (.5, 0, 0, 0), 'blush': (.6, 0, 0, 0), 'cloth': (.82, 0, .18, 0), 'accent': (.78, 0, .16, 0),
+    'pants': (.84, 0, .16, 0), 'shoe': (.6, 0, 0, .1), 'sole': (.7, 0, 0, 0), 'metal': (.28, 1, 0, 0),
+    'frame': (.35, 0, 0, .2), 'lens': (.05, 0, 0, 0),
   };
-  for (final t in tris) {
-    final (id, pivot) = home(t);
-    final g = group(id, pivot);
-    final layer = t.bias <= 0 ? 0 : math.min(8, ranks[id]!.indexOf(t.bias) + 1);
-    final part = g.parts.putIfAbsent('${t.kind}|${t.twoSided}|$layer', () => _Part(t.kind, t.twoSided, layer));
-    for (final v in [t.a, t.b, t.c]) {
-      part.points.add(v - pivot);
-      part.colors.add(t.color);
+
+  final byName = <String, fs.PhysicallyBasedMaterial>{};
+
+  /// Recolours every slot for [c]. Cheap: just material values.
+  void apply(AvatarConfig c) {
+    final skin = _hex(c.values['skin'], const Color(0xFFE0A47A));
+    final hair = _hex(c.values['hair_color'], const Color(0xFF1E2230));
+    void set(String slot, Color color, [double? alpha]) => byName[slot]?.baseColorFactor = _rgba(color, alpha);
+    set('skin', skin);
+    set('blush', Color.lerp(skin, const Color(0xFFFF6B81), .45)!);
+    set('hair', hair);
+    set('ink', const Color(0xFF0E0F13));
+    set('iris', _hex(c.values['eye_color'], const Color(0xFF3B2416)));
+    set('eye_white', const Color(0xFFF7F7FA));
+    set('shine', const Color(0xFFFFFFFF));
+    set('mouth', Color.lerp(skin, const Color(0xFF5A0E16), .8)!);
+    set('teeth', const Color(0xFFF4F4F6));
+    set('tongue', const Color(0xFFE0606A));
+    set('cloth', _hex(c.values['top_color'], const Color(0xFF2F6FD6)));
+    set('accent', _hex(c.values['accent_color'], const Color(0xFFF08A2E)));
+    set('pants', _hex(c.values['pants_color'], const Color(0xFF2A3554)));
+    set('shoe', _hex(c.values['shoe_color'], const Color(0xFFF5F4F0)));
+    set('sole', const Color(0xFFF2EFE8));
+    set('metal', const Color(0xFFE9C46A));
+    set('frame', const Color(0xFF16181D));
+    set('lens', const Color(0xFF9DC4E8), .35);
+  }
+
+  /// Points every primitive in [node] at the shared slot materials.
+  void adopt(fs.Node node) {
+    for (final n in node.meshNodes) {
+      for (final prim in n.mesh!.primitives) {
+        final slot = byName[prim.material.name];
+        if (slot != null) prim.material = slot;
+      }
     }
   }
-
-  final out = <String, (V3, List<(int, bool, int, Float32List, Float32List, Float32List)>)>{};
-  for (final e in groups.entries) {
-    out[e.key] = (
-      e.value.pivot,
-      [
-        for (final p in e.value.parts.values)
-          (p.kind, p.twoSided, p.layer, _positions(p.points), _smoothNormals(p.points), _linearColors(p.colors)),
-      ],
-    );
-  }
-  final built = _Built(out);
-  _built[cfg.key] = built;
-  if (_built.length > 12) _built.remove(_built.keys.first);
-  return built;
-}
-
-Float32List _positions(List<V3> p) {
-  final out = Float32List(p.length * 3);
-  for (var i = 0; i < p.length; i++) {
-    out[i * 3] = p[i].x;
-    out[i * 3 + 1] = p[i].y;
-    out[i * 3 + 2] = p[i].z;
-  }
-  return out;
-}
-
-/// Vertex normals averaged over the faces that share a corner, except across
-/// creases sharper than 48° (hair locks, collars, soles stay crisp).
-Float32List _smoothNormals(List<V3> p) {
-  final n = p.length ~/ 3;
-  final face = [for (var i = 0; i < n; i++) (p[3 * i + 1] - p[3 * i]).cross(p[3 * i + 2] - p[3 * i])];
-  final unit = [for (final f in face) f.unit];
-  String key(V3 v) => '${(v.x * 4000).round()},${(v.y * 4000).round()},${(v.z * 4000).round()}';
-  final keys = [for (final v in p) key(v)];
-  final shared = <String, List<int>>{};
-  for (var i = 0; i < p.length; i++) {
-    (shared[keys[i]] ??= []).add(i ~/ 3);
-  }
-  final crease = math.cos(48 * math.pi / 180);
-  final out = Float32List(p.length * 3);
-  for (var i = 0; i < p.length; i++) {
-    final f = i ~/ 3;
-    var sum = const V3(0, 0, 0);
-    for (final g in shared[keys[i]]!) {
-      if (unit[g].dot(unit[f]) >= crease) sum = sum + face[g];
-    }
-    final u = sum.length < 1e-12 ? unit[f] : sum.unit;
-    out[i * 3] = u.x;
-    out[i * 3 + 1] = u.y;
-    out[i * 3 + 2] = u.z;
-  }
-  return out;
-}
-
-double _linear(double c) => c <= .04045 ? c / 12.92 : math.pow((c + .055) / 1.055, 2.4).toDouble();
-
-// Engine colours are linear; Flutter colours are sRGB.
-vm.Vector3 _linearRgb(Color c) => vm.Vector3(_linear(c.r), _linear(c.g), _linear(c.b));
-vm.Vector4 _linearRgba(Color c) => vm.Vector4(_linear(c.r), _linear(c.g), _linear(c.b), c.a);
-
-Float32List _linearColors(List<Color> colors) {
-  final out = Float32List(colors.length * 4);
-  for (var i = 0; i < colors.length; i++) {
-    final c = colors[i];
-    out[i * 4] = _linear(c.r);
-    out[i * 4 + 1] = _linear(c.g);
-    out[i * 4 + 2] = _linear(c.b);
-    out[i * 4 + 3] = c.a;
-  }
-  return out;
-}
-
-fs.PhysicallyBasedMaterial _material(int kind, bool twoSided, int layer) {
-  final m = fs.PhysicallyBasedMaterial()
-    ..metallicFactor = 0
-    ..doubleSided = twoSided
-    ..depthLayer = layer;
-  switch (kind) {
-    case kSkin:
-      m
-        ..roughnessFactor = .6
-        ..specular = .45;
-    case kHair:
-      m
-        ..roughnessFactor = .42
-        ..clearcoat = .3
-        ..clearcoatRoughness = .35;
-    case kMetal:
-      m
-        ..metallicFactor = 1
-        ..roughnessFactor = .26;
-    case kGlass:
-      m
-        ..alphaMode = fs.AlphaMode.blend
-        ..roughnessFactor = .06;
-    case kUnlit:
-      // Eyes, brows and lips: a little gloss, like a painted figurine.
-      m.roughnessFactor = .38;
-    default:
-      // Cloth: matte with a soft fabric sheen at grazing angles.
-      m
-        ..roughnessFactor = .82
-        ..sheenColor = vm.Vector4(.16, .16, .18, 1)
-        ..sheenRoughness = .55;
-  }
-  return m;
 }
 
 // ------------------------------------------------------------------ the stage
 
 /// Where the camera looks for each framing: (target height, distance).
 const _framings = {
-  AvatarFraming.head: (3.74, 3.5),
-  AvatarFraming.bust: (3.22, 5.7),
-  AvatarFraming.full: (2.28, 10.6),
+  AvatarFraming.head: (0.83, 1.30),
+  AvatarFraming.bust: (0.70, 2.05),
+  AvatarFraming.full: (0.56, 3.75),
 };
 
-/// Owns the flutter_scene [scene]: the figure, plinth, light and animation.
+/// Rest positions of rig joints, read once when a part first appears (the
+/// animation moves them afterwards).
+final _rest = Expando<vm.Vector3>('rest');
+
+/// A rig joint inside a loaded part, with its rest position.
+class _Joint {
+  _Joint(this.node) : rest = _rest[node] ??= node.position;
+  final fs.Node node;
+  final vm.Vector3 rest;
+}
+
+/// Owns the flutter_scene [scene]: parts, plinth, light, animation.
 class AvatarStage {
   AvatarStage() {
     scene.add(_turntable);
+    _turntable.add(_figure);
     scene.directionalLight = fs.DirectionalLight(
-      direction: vm.Vector3(.42, -.9, -.48),
+      direction: vm.Vector3(.42, -.9, -.5),
       intensity: 2.4,
       castsShadow: true,
-      shadowSoftness: .28,
-      shadowCascadeCount: 2,
-      shadowMaxDistance: 24,
+      shadowSoftness: .25,
+      shadowCascadeCount: 1,
+      shadowMaxDistance: 6,
+      shadowMapResolution: 1024,
       contactShadows: true,
-    )..color = _linearRgb(const Color(0xFFFFF6EC));
+    )..color = _rgb(const Color(0xFFFFF6EC));
     scene.environmentSettings = fs.EnvironmentSettings(
       environmentIntensity: .95,
       ambientOcclusionEnabled: true,
       ambientOcclusionMethod: fs.AmbientOcclusionMethod.groundTruth,
-      ambientOcclusionIntensity: .85,
+      ambientOcclusionIntensity: .8,
+      ambientOcclusionHalfResolution: true,
       colorGradingEnabled: true,
       contrast: 1.04,
-      saturation: 1.05,
+      saturation: 1.04,
     );
+    // Hold the frame rate: lower the render scale (then the tier) before
+    // frames run long, instead of stuttering.
+    scene.renderQuality
+      ..adaptive = true
+      ..targetFrameRate = 60
+      ..minRenderScale = .6;
   }
 
   final scene = fs.Scene();
   final _turntable = fs.Node(name: 'turntable');
-  fs.Node? _figure, _floor;
-  fs.Node? _body, _head, _armL, _armR;
-  final _eyes = <fs.Node>[];
-  String? _shown, _floorKey;
+  final _figure = fs.Node(name: 'figure');
+  final _slots = _Slots();
+
+  // Loaded parts by asset path (kept, so switching back is instant).
+  final _cache = <String, Future<fs.Node?>>{};
+  final _shown = <String, fs.Node>{};
+  final _joints = <String, List<_Joint>>{};
+  fs.Node? _floor;
+  String? _floorKey;
+  int _generation = 0;
 
   double _t = 0, _yaw = -.32, _spin = 0, _pop = 0;
   AvatarFraming framing = AvatarFraming.full;
   AvatarPose pose = AvatarPose.idle;
-  var _target = vm.Vector3(0, 2.28, 0);
-  double _distance = 10.6;
+  var _target = vm.Vector3(0, .56, 0);
+  double _distance = 3.75;
   final _angles = List<double>.filled(_PoseAngles.count, 0);
 
-  /// Shows [cfg] (rebuilding the figure when the look changed).
-  void show(AvatarConfig cfg) {
-    if (_shown == cfg.key) return;
-    final first = _shown == null;
-    _shown = cfg.key;
-    final built = _build(cfg);
-    final figure = fs.Node(name: 'figure');
-    _eyes.clear();
-    _body = _head = _armL = _armR = null;
-    final nodes = <String, fs.Node>{};
-    for (final e in built.groups.entries) {
-      final (pivot, parts) = e.value;
-      final node = fs.Node(name: e.key);
-      for (final (kind, twoSided, layer, pos, nor, col) in parts) {
-        final part = fs.Node(
-          mesh: fs.Mesh(
-            fs.MeshGeometry.fromArrays(positions: pos, normals: nor, colors: col),
-            _material(kind, twoSided, layer),
-          ),
-        );
-        // Flat face details and glass don't need to cast shadows.
-        if (kind == kGlass || kind == kUnlit || (layer > 0 && kind != kHair)) {
-          part.shadowCastingMode = fs.ShadowCastingMode.off;
+  /// Called when parts finish loading (to drop a loading indicator).
+  VoidCallback? onLoaded;
+  bool loaded = false;
+
+  Future<fs.Node?> _load(String path) => _cache[path] ??= () async {
+        fs.Node? node;
+        try {
+          node = await fs.loadScene(path); // pre-built by flutter_scene's build hook
+        } catch (_) {
+          try {
+            node = await fs.Node.fromGlbAsset(path); // parsed at runtime
+          } catch (error) {
+            debugPrint('Avatar: could not load $path ($error)');
+            return null;
+          }
         }
-        node.add(part);
+        _slots.adopt(node);
+        return node;
+      }();
+
+  /// Loads every option of [key] in the background so taps are instant.
+  void prefetch(String key) {
+    for (final v in kitOptions[key] ?? const <String>[]) {
+      final path = kitAsset(key, v);
+      if (path != null) unawaited(_load(path));
+    }
+  }
+
+  /// Shows [cfg]: recolours at once, swaps only the parts that changed.
+  Future<void> show(AvatarConfig cfg) async {
+    _slots.apply(cfg);
+    _setFloor(cfg.s('background'));
+    final wanted = kitParts(cfg);
+    final generation = ++_generation;
+    final nodes = await Future.wait(wanted.map(_load));
+    if (generation != _generation) return; // a newer look arrived meanwhile
+    final next = <String, fs.Node>{
+      for (var i = 0; i < wanted.length; i++)
+        if (nodes[i] != null) wanted[i]: nodes[i]!,
+    };
+    var changed = false;
+    for (final e in _shown.entries.toList()) {
+      if (!next.containsKey(e.key)) {
+        _figure.remove(e.value);
+        _shown.remove(e.key);
+        changed = true;
       }
-      node.position = vm.Vector3(pivot.x, pivot.y, pivot.z);
-      nodes[e.key] = node;
     }
-    _body = nodes['body'] ?? fs.Node(name: 'body');
-    _head = nodes['head'] ?? fs.Node(name: 'head');
-    _head!.position = vm.Vector3(_headPivot.x, _headPivot.y, _headPivot.z);
-    _armL = nodes['armL'];
-    _armR = nodes['armR'];
-    if (nodes['legs'] != null) figure.add(nodes['legs']!);
-    figure.add(_body!);
-    // Arms ride on the body (breathing); eyes on the head (turning).
-    for (final arm in [_armL, _armR]) {
-      if (arm != null) _body!.add(arm);
+    for (final e in next.entries) {
+      if (!_shown.containsKey(e.key)) {
+        _figure.add(e.value);
+        _shown[e.key] = e.value;
+        changed = true;
+      }
     }
-    figure.add(_head!);
-    for (final e in nodes.entries.where((e) => e.key.startsWith('eye:'))) {
-      final pivot = built.groups[e.key]!.$1;
-      e.value.position = vm.Vector3(pivot.x - _headPivot.x, pivot.y - _headPivot.y, pivot.z - _headPivot.z);
-      _head!.add(e.value);
-      _eyes.add(e.value);
+    if (changed) {
+      _collectJoints();
+      if (loaded) _pop = 1;
+    }
+    if (!loaded) {
+      loaded = true;
+      onLoaded?.call();
+    }
+  }
+
+  void _collectJoints() {
+    _joints.clear();
+    void walk(fs.Node n) {
+      if (n.name.startsWith('rig:')) {
+        (_joints[n.name] ??= []).add(_Joint(n));
+      }
+      for (final c in n.children) {
+        walk(c);
+      }
     }
 
-    if (_figure != null) _turntable.remove(_figure!);
-    _turntable.add(figure);
-    _figure = figure;
-    if (!first) _pop = 1;
-    _setFloor(cfg.s('background'));
-    _apply(0);
+    for (final n in _shown.values) {
+      walk(n);
+    }
   }
 
   void _setFloor(String backdrop) {
@@ -346,26 +304,24 @@ class AvatarStage {
     final colors = avatarBackdrops[backdrop];
     final fs.Node floor;
     if (colors == null) {
-      // No backdrop: just the shadow, over whatever is behind the view.
       floor = fs.Node(
         name: 'floor',
         mesh: fs.Mesh(
-          fs.DiscGeometry(radius: 2.4, segments: 64),
-          fs.ShadowCatcherMaterial(shadowIntensity: .5, aoStrength: .6, softness: .4, fadeStart: 1.3, fadeEnd: 2.3),
+          fs.DiscGeometry(radius: .55, segments: 64),
+          fs.ShadowCatcherMaterial(shadowIntensity: .5, aoStrength: .6, softness: .4, fadeStart: .28, fadeEnd: .5),
         ),
       );
     } else {
-      // A flat round plinth in a shade of the backdrop.
       floor = fs.Node(
         name: 'floor',
         mesh: fs.Mesh(
-          fs.CylinderGeometry(bottomRadius: 1.62, topRadius: 1.62, height: .18, radialSegments: 72),
+          fs.CylinderGeometry(bottomRadius: .36, topRadius: .36, height: .04, radialSegments: 72),
           fs.PhysicallyBasedMaterial()
             ..metallicFactor = 0
             ..roughnessFactor = .9
-            ..baseColorFactor = _linearRgba(colors.$2),
+            ..baseColorFactor = _rgba(colors.$2),
         ),
-      )..position = vm.Vector3(0, -.09, 0);
+      )..position = vm.Vector3(0, -.02, 0);
     }
     floor.shadowCastingMode = fs.ShadowCastingMode.off;
     scene.add(floor);
@@ -379,9 +335,14 @@ class AvatarStage {
   }
 
   void fling(double velocity) => _spin = velocity * 4;
+
+  /// Pinch: zoom between the framings' distances.
+  double zoom = 1;
+
   void resetTurn() {
     _spin = 0;
     _yaw = -.32;
+    zoom = 1;
   }
 
   void tick(double dt) {
@@ -392,11 +353,10 @@ class AvatarStage {
       _spin *= math.pow(.04, dt).toDouble();
     }
     _pop = math.max(0, _pop - dt * 3.2);
-    // Camera eases to the framing for the open tab.
     final (y, d) = _framings[framing]!;
     final k = 1 - math.exp(-dt * 6);
     _target = _target + (vm.Vector3(0, y, 0) - _target) * k;
-    _distance += (d - _distance) * k;
+    _distance += (d * zoom - _distance) * k;
     _apply(dt);
   }
 
@@ -406,6 +366,8 @@ class AvatarStage {
         target: _target,
       );
 
+  static final _x = vm.Vector3(1, 0, 0), _y = vm.Vector3(0, 1, 0), _z = vm.Vector3(0, 0, 1);
+
   void _apply(double dt) {
     final t = _t;
     final goal = _PoseAngles.of(pose, t);
@@ -414,37 +376,44 @@ class AvatarStage {
       _angles[i] += (goal[i] - _angles[i]) * k;
     }
     final a = _angles;
-    final breathe = math.sin(t * 2.1) * .018;
-    // A soft squash when the look changes.
-    final squash = math.sin(_pop * math.pi) * .045;
-    _turntable.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), _yaw);
-    final figure = _figure;
-    if (figure == null) return;
-    figure.position = vm.Vector3(0, a[_PoseAngles.bounce], 0);
-    figure.scale = vm.Vector3(1 + squash * .6, 1 - squash, 1 + squash * .6);
-    _body?.position = vm.Vector3(0, breathe * .6, 0);
-    _head?.position = vm.Vector3(_headPivot.x, _headPivot.y + breathe, _headPivot.z);
-    _head?.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.sin(t * .55) * .06 + a[_PoseAngles.headTurn]) *
-        vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), a[_PoseAngles.headTilt]) *
-        vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), a[_PoseAngles.headNod]);
-    for (final (arm, z, x) in [
-      (_armL, a[_PoseAngles.leftOut], a[_PoseAngles.leftForward]),
-      (_armR, a[_PoseAngles.rightOut], a[_PoseAngles.rightForward]),
-    ]) {
-      arm?.rotation =
-          vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), z) * vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -x);
+    final breathe = math.sin(t * 2.1) * .004;
+    final squash = math.sin(_pop * math.pi) * .04;
+    _turntable.rotation = vm.Quaternion.axisAngle(_y, _yaw);
+    _figure
+      ..position = vm.Vector3(0, a[_PoseAngles.bounce], 0)
+      ..scale = vm.Vector3(1 + squash * .6, 1 - squash, 1 + squash * .6);
+
+    void each(String name, void Function(_Joint j) f) {
+      for (final j in _joints[name] ?? const <_Joint>[]) {
+        f(j);
+      }
     }
+
+    each('rig:torso', (j) => j.node.position = j.rest + vm.Vector3(0, breathe * .6, 0));
+    final armL = vm.Quaternion.axisAngle(_z, a[_PoseAngles.leftOut]) * vm.Quaternion.axisAngle(_x, -a[_PoseAngles.leftForward]);
+    final armR = vm.Quaternion.axisAngle(_z, a[_PoseAngles.rightOut]) * vm.Quaternion.axisAngle(_x, -a[_PoseAngles.rightForward]);
+    each('rig:armL', (j) => j.node
+      ..position = j.rest + vm.Vector3(0, breathe * .6, 0)
+      ..rotation = armL);
+    each('rig:armR', (j) => j.node
+      ..position = j.rest + vm.Vector3(0, breathe * .6, 0)
+      ..rotation = armR);
+    final head = vm.Quaternion.axisAngle(_y, math.sin(t * .55) * .06 + a[_PoseAngles.headTurn]) *
+        vm.Quaternion.axisAngle(_z, a[_PoseAngles.headTilt]) *
+        vm.Quaternion.axisAngle(_x, a[_PoseAngles.headNod]);
+    each('rig:head', (j) => j.node
+      ..position = j.rest + vm.Vector3(0, breathe, 0)
+      ..rotation = head);
     final cycle = t % 4.3;
     final lid = cycle > 4.15 ? (((cycle - 4.15) / .15 - .5).abs() * 2).clamp(.08, 1.0).toDouble() : 1.0;
-    for (final eye in _eyes) {
-      eye.scale = vm.Vector3(1, lid, 1);
+    for (final name in const ['rig:eyeL', 'rig:eyeR']) {
+      each(name, (j) => j.node.scale = vm.Vector3(1, lid, 1));
     }
   }
 }
 
 /// Target joint angles for a pose at time t. "Out" raises an arm sideways
-/// (radians; the left arm's rotation is mirrored), "forward" swings it to
-/// the front.
+/// (the left arm's rotation is mirrored), "forward" swings it to the front.
 class _PoseAngles {
   static const leftOut = 0, leftForward = 1, rightOut = 2, rightForward = 3;
   static const headTilt = 4, headNod = 5, headTurn = 6, bounce = 7, count = 8;
@@ -460,19 +429,19 @@ class _PoseAngles {
 
     switch (pose) {
       case AvatarPose.idle:
-        arms(.07 + math.sin(t * 1.3) * .02, .07 + math.sin(t * 1.3 + 1) * .02);
+        arms(math.sin(t * 1.3) * .03, math.sin(t * 1.3 + 1) * .03);
       case AvatarPose.wave:
-        arms(.08, 2.5 + math.sin(t * 9) * .24, 0, .2);
+        arms(0, 2.35 + math.sin(t * 9) * .24, 0, .25);
         v[headTilt] = -.09;
         v[headTurn] = .08;
       case AvatarPose.cheer:
         final beat = math.sin(t * 6.5);
-        arms(2.65 + beat * .1, 2.65 + beat * .1, .15, .15);
-        v[bounce] = beat.abs() * .09;
+        arms(2.5 + beat * .1, 2.5 + beat * .1, .15, .15);
+        v[bounce] = beat.abs() * .02;
         v[headNod] = -.08;
       case AvatarPose.shrug:
         final lift = (math.sin(t * 2.2) * .5 + .5) * .12;
-        arms(.5 + lift, .5 + lift, .55, .55);
+        arms(.45 + lift, .45 + lift, .55, .55);
         v[headTilt] = .13;
         v[headNod] = .04;
     }
@@ -482,20 +451,23 @@ class _PoseAngles {
 
 // ------------------------------------------------------------------ the widget
 
-/// The interactive 3D avatar: GPU-rendered with flutter_scene where the
-/// device supports Flutter GPU, the canvas renderer otherwise. Drag to turn,
-/// double-tap to face front again.
+/// The interactive 3D avatar. Drag to turn, pinch to zoom, double-tap to
+/// reset.
 class AvatarStageView extends StatefulWidget {
   const AvatarStageView({
     required this.config,
     super.key,
     this.framing = AvatarFraming.full,
     this.pose = AvatarPose.idle,
+    this.prefetch,
   });
 
   final AvatarConfig config;
   final AvatarFraming framing;
   final AvatarPose pose;
+
+  /// A config key whose options to load ahead (the open tab).
+  final String? prefetch;
 
   @override
   State<AvatarStageView> createState() => _AvatarStageViewState();
@@ -504,6 +476,8 @@ class AvatarStageView extends StatefulWidget {
 class _AvatarStageViewState extends State<AvatarStageView> {
   AvatarStage? _stage;
   bool? _gpu = AvatarGpu.available;
+  bool _loading = true;
+  double _pinchStart = 1;
 
   @override
   void initState() {
@@ -521,10 +495,15 @@ class _AvatarStageViewState extends State<AvatarStageView> {
 
   void _start() {
     try {
-      _stage = AvatarStage()
+      final stage = AvatarStage()
         ..framing = widget.framing
         ..pose = widget.pose
-        ..show(widget.config);
+        ..onLoaded = () {
+          if (mounted) setState(() => _loading = false);
+        };
+      _stage = stage;
+      unawaited(stage.show(widget.config));
+      if (widget.prefetch != null) stage.prefetch(widget.prefetch!);
     } catch (error) {
       debugPrint('Avatar: could not build the GPU scene ($error)');
       _stage = null;
@@ -540,60 +519,70 @@ class _AvatarStageViewState extends State<AvatarStageView> {
     stage
       ..framing = widget.framing
       ..pose = widget.pose;
-    if (old.config.key != widget.config.key) {
-      try {
-        stage.show(widget.config);
-      } catch (error) {
-        debugPrint('Avatar: could not update the GPU scene ($error)');
-      }
-    }
+    if (old.config.key != widget.config.key) unawaited(stage.show(widget.config));
+    if (widget.prefetch != null && widget.prefetch != old.prefetch) stage.prefetch(widget.prefetch!);
   }
 
   @override
   Widget build(BuildContext context) {
     final backdrop = avatarBackdrops[widget.config.s('background')];
-    return ColoredBox(
-      color: backdrop?.$1 ?? Colors.transparent,
-      child: LayoutBuilder(builder: (context, box) {
-        final stage = _stage;
-        if (_gpu == false || (_gpu == true && stage == null)) {
-          // Canvas fallback, same framing and drag-to-turn.
-          final size = math.min(box.maxWidth, box.maxHeight * 6 / 7);
-          return Center(
-            child: AvatarFigure(
-              config: widget.config,
-              size: size,
-              interactive: true,
-              background: false,
-              framing: widget.framing,
-            ),
-          );
-        }
-        if (stage == null) return const SizedBox.expand();
-        return GestureDetector(
+    final stage = _stage;
+    Widget child;
+    if (_gpu == false) {
+      child = const _NoGpu();
+    } else if (stage == null) {
+      child = const SizedBox.expand();
+    } else {
+      child = LayoutBuilder(
+        builder: (context, box) => GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onHorizontalDragUpdate: (d) => stage.drag(d.delta.dx / box.maxWidth),
-          onHorizontalDragEnd: (d) => stage.fling((d.primaryVelocity ?? 0) / box.maxWidth),
+          onScaleStart: (_) => _pinchStart = stage.zoom,
+          onScaleUpdate: (d) {
+            if (d.pointerCount > 1) {
+              stage.zoom = (_pinchStart / d.scale).clamp(.55, 1.6).toDouble();
+            } else {
+              stage.drag(d.focalPointDelta.dx / box.maxWidth);
+            }
+          },
+          onScaleEnd: (d) => stage.fling(d.velocity.pixelsPerSecond.dx / box.maxWidth),
           onDoubleTap: () {
             HapticFeedback.selectionClick();
             stage.resetTurn();
           },
-          child: fs.SceneView(
-            stage.scene,
-            cameraBuilder: (_) => stage.camera(),
-            onTick: (_, dt) => stage.tick(dt),
-            errorBuilder: (context, error, retry) => Center(
-              child: AvatarFigure(
-                config: widget.config,
-                size: math.min(box.maxWidth, box.maxHeight * 6 / 7),
-                interactive: true,
-                background: false,
-                framing: widget.framing,
-              ),
+          child: RepaintBoundary(
+            child: fs.SceneView(
+              stage.scene,
+              cameraBuilder: (_) => stage.camera(),
+              onTick: (_, dt) => stage.tick(dt),
+              errorBuilder: (context, error, retry) => const _NoGpu(),
             ),
           ),
-        );
-      }),
+        ),
+      );
+    }
+    return ColoredBox(
+      color: backdrop?.$1 ?? Colors.transparent,
+      child: Stack(fit: StackFit.expand, children: [
+        child,
+        if (_gpu != false && _loading)
+          const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.2))),
+      ]),
     );
   }
+}
+
+class _NoGpu extends StatelessWidget {
+  const _NoGpu();
+
+  @override
+  Widget build(BuildContext context) => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'The 3D preview needs a phone with newer graphics.\nYou can still build and save your avatar.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFFC4C8D2), height: 1.4),
+          ),
+        ),
+      );
 }

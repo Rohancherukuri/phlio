@@ -49,6 +49,22 @@ class AvatarConfig(BaseModel):
     background: Literal["studio", "gradient", "sunset", "mint", "night", "none"] = "studio"
     blush: bool = True
     freckles: bool = False
+    # The modular 3D kit (app: avatar_kit.dart). Older apps ignore these.
+    kit: int = 2
+    k_head: Literal["round", "oval", "soft_square", "heart", "long"] = "oval"
+    k_eyes: Literal["dot", "round", "happy", "sleepy", "wink", "almond", "big"] = "dot"
+    k_brows: Literal["soft", "thin", "straight", "bushy", "determined", "raised"] = "soft"
+    k_nose: Literal["button", "round", "pointed", "small", "wide"] = "button"
+    k_mouth: Literal["grin", "smile", "laugh", "smirk", "neutral", "tongue", "o"] = "grin"
+    k_hair: Literal["none", "spiky", "crop", "fringe", "bob", "long", "ponytail", "buns", "curly", "mohawk"] = "spiky"
+    k_beard: Literal["none", "moustache", "goatee", "full", "chinstrap", "stubble"] = "none"
+    k_top: Literal["tee", "hoodie", "shirt", "jacket", "sweater", "dress", "kurta"] = "tee"
+    k_bottom: Literal["shorts", "trousers", "joggers", "skirt"] = "shorts"
+    k_shoes: Literal["sneakers", "boots", "sandals"] = "sneakers"
+    k_glasses: Literal["none", "round", "square", "sun", "aviator"] = "none"
+    k_hat: Literal["none", "cap", "beanie", "bucket", "headphones", "crown"] = "none"
+    k_earrings: Literal["none", "studs", "hoops"] = "none"
+    shoe_color: str = Field(default="#F5F4F0", pattern=HEX)
 
 
 def _now() -> str:

@@ -160,6 +160,9 @@ flutter:
     - assets/audio/
     - assets/rive/
     - assets/foxy_puppet/
+    # 3D avatar kit parts and option thumbnails (tool/avatar_kit).
+    - assets/avatar/
+    - assets/avatar/thumbs/
     - flutter_scene_generated/
     - path: flutter_scene_generated/metal_ios/
       platforms:

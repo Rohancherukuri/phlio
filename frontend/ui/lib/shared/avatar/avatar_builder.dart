@@ -1,10 +1,10 @@
 // Build your Phlio avatar in 3D. The live figure up top is GPU-rendered
-// with flutter_scene where the device supports Flutter GPU (soft studio
-// light, real shadows) and drawn by the canvas renderer otherwise; drag it
-// to turn it, pick a pose, and the camera moves to the part you're editing.
-// Underneath: a tab per part with colour palettes and option tiles, plus
-// undo / redo and shuffle. Save stores the look on your account; it then
-// shows up as the Avatar sticker in Moments and snaps.
+// with flutter_scene from the modular avatar kit (avatar_kit.dart): drag to
+// turn it, pinch to zoom, pick a pose; the camera moves to the part you're
+// editing. Underneath, a tab per part with colour palettes and option tiles
+// (pre-rendered thumbnails, so the grid costs nothing to draw), plus undo /
+// redo and shuffle. Save stores the look on your account; it then shows up
+// as the Avatar sticker in Moments and snaps.
 
 import 'dart:math' as math;
 
@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../design_system/colors.dart';
 import 'avatar_figure.dart';
+import 'avatar_kit.dart';
 import 'avatar_scene.dart';
 
 Future<AvatarConfig?> openAvatarBuilder(BuildContext context) => Navigator.of(context, rootNavigator: true)
@@ -29,35 +30,36 @@ class AvatarBuilderScreen extends ConsumerStatefulWidget {
 class _Tab {
   const _Tab(this.label, {this.option, this.colors = const [], this.framing = AvatarFraming.head});
   final String label;
-  final String? option; // key in avatarOptions
+  final String? option; // config key
   final List<(String, String, List<Color>)> colors; // (key, label, palette)
-  final AvatarFraming framing; // where the camera goes, and how tiles are framed
+  final AvatarFraming framing; // where the camera goes
 }
 
 const _tabs = [
   _Tab('Skin', colors: [('skin', 'Skin tone', avatarSkinTones)], framing: AvatarFraming.bust),
-  _Tab('Face', option: 'face'),
-  _Tab('Hair', option: 'hair', colors: [('hair_color', 'Colour', avatarHairColors)]),
-  _Tab('Eyes', option: 'eyes', colors: [('eye_color', 'Colour', avatarEyeColors)]),
-  _Tab('Brows', option: 'brows'),
-  _Tab('Mouth', option: 'mouth'),
-  _Tab('Beard', option: 'beard'),
-  _Tab('Glasses', option: 'glasses'),
-  _Tab('Outfit',
-      option: 'top',
-      framing: AvatarFraming.full,
-      colors: [
-        ('top_color', 'Main', avatarClothColors),
-        ('accent_color', 'Accent', avatarClothColors),
-        ('pants_color', 'Trousers', avatarClothColors),
-      ]),
-  _Tab('Extras', option: 'accessory', framing: AvatarFraming.bust),
+  _Tab('Face', option: 'k_head'),
+  _Tab('Hair', option: 'k_hair', colors: [('hair_color', 'Colour', avatarHairColors)]),
+  _Tab('Eyes', option: 'k_eyes', colors: [('eye_color', 'Iris colour', avatarEyeColors)]),
+  _Tab('Brows', option: 'k_brows'),
+  _Tab('Nose', option: 'k_nose'),
+  _Tab('Mouth', option: 'k_mouth'),
+  _Tab('Beard', option: 'k_beard', colors: [('hair_color', 'Colour', avatarHairColors)]),
+  _Tab('Top',
+      option: 'k_top',
+      framing: AvatarFraming.bust,
+      colors: [('top_color', 'Main', avatarClothColors), ('accent_color', 'Accent', avatarClothColors)]),
+  _Tab('Bottoms', option: 'k_bottom', framing: AvatarFraming.full, colors: [('pants_color', 'Colour', avatarClothColors)]),
+  _Tab('Shoes', option: 'k_shoes', framing: AvatarFraming.full, colors: [('shoe_color', 'Colour', shoeColors)]),
+  _Tab('Glasses', option: 'k_glasses'),
+  _Tab('Hats', option: 'k_hat', colors: [('accent_color', 'Colour', avatarClothColors)]),
+  _Tab('Earrings', option: 'k_earrings'),
   _Tab('Backdrop', option: 'background', framing: AvatarFraming.full),
 ];
 
 String _label(String option, String v) {
   if (v == 'none') return 'None';
   if (option == 'background' && v == 'gradient') return 'Lilac';
+  if (v == 'o') return 'Oh';
   return v.split('_').map((w) => w[0].toUpperCase() + w.substring(1)).join(' ');
 }
 
@@ -116,14 +118,13 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
     final r = math.Random();
     var next = cfg!;
     T pick<T>(List<T> l) => l[r.nextInt(l.length)];
-    for (final e in avatarOptions.entries) {
-      if (e.key == 'background') continue;
-      // Keep extras and beards less frequent so shuffles look natural.
-      if ((e.key == 'accessory' || e.key == 'beard' || e.key == 'glasses') && r.nextDouble() < .5) {
+    for (final e in kitOptions.entries) {
+      // Extras and beards less often, so shuffles look natural.
+      if (const {'k_beard', 'k_glasses', 'k_hat', 'k_earrings'}.contains(e.key) && r.nextDouble() < .6) {
         next = next.copyWith(e.key, 'none');
         continue;
       }
-      next = next.copyWith(e.key, pick(e.value));
+      next = next.copyWith(e.key, pick(e.value.where((v) => v != 'none' || e.key != 'k_hair').toList()));
     }
     next = next
         .copyWith('skin', hexOf(pick(avatarSkinTones)))
@@ -131,7 +132,8 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
         .copyWith('eye_color', hexOf(pick(avatarEyeColors)))
         .copyWith('top_color', hexOf(pick(avatarClothColors)))
         .copyWith('accent_color', hexOf(pick(avatarClothColors)))
-        .copyWith('pants_color', hexOf(pick(avatarClothColors)));
+        .copyWith('pants_color', hexOf(pick(avatarClothColors)))
+        .copyWith('shoe_color', hexOf(pick(shoeColors)));
     HapticFeedback.mediumImpact();
     _push(next);
   }
@@ -139,10 +141,11 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
   Future<void> _save() async {
     setState(() => saving = true);
     try {
-      await saveMyAvatar(cfg!);
+      final look = withLegacyKeys(cfg!);
+      await saveMyAvatar(look);
       ref.invalidate(myAvatarProvider);
       _savedKey = cfg!.key;
-      if (mounted) Navigator.pop(context, cfg);
+      if (mounted) Navigator.pop(context, look);
     } catch (_) {
       if (mounted) {
         setState(() => saving = false);
@@ -215,11 +218,7 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
             child: Text('Avatar',
                 style: TextStyle(color: PhlioColors.textPrimary, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -.2)),
           ),
-          IconButton(
-            tooltip: 'Undo',
-            onPressed: _at > 0 ? () => _step(-1) : null,
-            icon: const Icon(Icons.undo_rounded),
-          ),
+          IconButton(tooltip: 'Undo', onPressed: _at > 0 ? () => _step(-1) : null, icon: const Icon(Icons.undo_rounded)),
           IconButton(
             tooltip: 'Redo',
             onPressed: _at < _history.length - 1 ? () => _step(1) : null,
@@ -249,12 +248,12 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
       child: Stack(fit: StackFit.expand, children: [
-        AvatarStageView(config: c, framing: t.framing, pose: pose),
+        AvatarStageView(config: c, framing: t.framing, pose: pose, prefetch: t.option),
         Positioned(
           left: 16,
           top: 14,
           child: IgnorePointer(
-            child: Text('Drag to turn',
+            child: Text('Drag to turn · pinch to zoom',
                 style: TextStyle(color: ink.withValues(alpha: .6), fontSize: 12, fontWeight: FontWeight.w600)),
           ),
         ),
@@ -270,22 +269,21 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final p in AvatarPose.values) ...[
-              _PoseChip(
-                pose: p,
-                selected: p == pose,
-                light: light,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() => pose = p);
-                },
-              ),
-              if (p != AvatarPose.values.last) const SizedBox(width: 6),
-            ],
-          ]),
+              for (final p in AvatarPose.values) ...[
+                _PoseChip(
+                  pose: p,
+                  selected: p == pose,
+                  light: light,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => pose = p);
+                  },
+                ),
+                if (p != AvatarPose.values.last) const SizedBox(width: 6),
+              ],
+            ]),
           ),
         ),
-        // Hairline frame drawn over the content.
         IgnorePointer(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -326,75 +324,78 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
             ),
           ),
           const Divider(height: 1, thickness: 1, color: PhlioColors.border),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: KeyedSubtree(key: ValueKey(tab), child: _options(c, t)),
-            ),
-          ),
+          Expanded(child: KeyedSubtree(key: ValueKey(tab), child: _options(c, t))),
         ]),
       );
 
   Widget _options(AvatarConfig c, _Tab t) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    return ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 20 + bottom), children: [
-      for (final (key, label, palette) in t.colors) ...[
-        _SectionLabel(label),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 42,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: palette.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) => _Swatch(
-              color: palette[i],
-              selected: c.s(key).toUpperCase() == hexOf(palette[i]),
-              onTap: () => _set(key, hexOf(palette[i])),
+    final options = t.option == null ? const <String>[] : (avatarOptions[t.option] ?? const <String>[]);
+    return CustomScrollView(slivers: [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        sliver: SliverList.list(children: [
+          for (final (key, label, palette) in t.colors) ...[
+            _SectionLabel(label),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 42,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: palette.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (_, i) => _Swatch(
+                  color: palette[i],
+                  selected: c.s(key).toUpperCase() == hexOf(palette[i]),
+                  onTap: () => _set(key, hexOf(palette[i])),
+                ),
+              ),
             ),
-          ),
-        ),
-        const SizedBox(height: 18),
-      ],
-      if (t.label == 'Skin') ...[
-        const _SectionLabel('Details'),
-        const SizedBox(height: 10),
-        Wrap(spacing: 8, children: [
-          _Toggle(label: 'Blush', on: c.flag('blush'), onTap: () => _set('blush', !c.flag('blush'))),
-          _Toggle(label: 'Freckles', on: c.flag('freckles'), onTap: () => _set('freckles', !c.flag('freckles'))),
+            const SizedBox(height: 18),
+          ],
+          if (t.label == 'Skin') ...[
+            const _SectionLabel('Details'),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, children: [
+              _Toggle(label: 'Blush', on: c.flag('blush'), onTap: () => _set('blush', !c.flag('blush'))),
+            ]),
+          ],
+          if (options.isNotEmpty && t.colors.isNotEmpty) ...[
+            const _SectionLabel('Style'),
+            const SizedBox(height: 10),
+          ],
         ]),
-      ],
-      if (t.option != null) ...[
-        if (t.colors.isNotEmpty) ...[
-          const _SectionLabel('Style'),
-          const SizedBox(height: 10),
-        ],
-        GridView.count(
-          crossAxisCount: 3,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: .82,
-          children: [
-            for (final value in avatarOptions[t.option]!)
-              _OptionTile(
+      ),
+      if (options.isNotEmpty)
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 20 + bottom),
+          sliver: SliverGrid.builder(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: .82,
+            ),
+            itemCount: options.length,
+            itemBuilder: (_, i) {
+              final value = options[i];
+              return _OptionTile(
                 label: _label(t.option!, value),
                 selected: c.s(t.option!) == value,
                 onTap: () => _set(t.option!, value),
                 child: t.option == 'background'
                     ? _BackdropPreview(value)
-                    : AvatarFigure(
-                        config: c.copyWith(t.option!, value),
-                        size: 96,
-                        animate: false,
-                        background: false,
-                        framing: t.framing,
+                    : Image.asset(
+                        kitThumb(t.option!, value),
+                        cacheWidth: 192,
+                        gaplessPlayback: true,
+                        filterQuality: FilterQuality.medium,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported_outlined, color: PhlioColors.textMuted),
                       ),
-              ),
-          ],
+              );
+            },
+          ),
         ),
-      ],
     ]);
   }
 }
@@ -414,15 +415,12 @@ class _TabLabel extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 150),
-              style: TextStyle(
-                color: selected ? PhlioColors.textPrimary : PhlioColors.textMuted,
-                fontSize: 14.5,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-              ),
-              child: Text(label),
-            ),
+            Text(label,
+                style: TextStyle(
+                  color: selected ? PhlioColors.textPrimary : PhlioColors.textMuted,
+                  fontSize: 14.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                )),
             const SizedBox(height: 8),
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
@@ -458,8 +456,7 @@ class _Swatch extends StatelessWidget {
         label: 'Colour ${hexOf(color)}',
         child: GestureDetector(
           onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+          child: Container(
             width: 42,
             height: 42,
             padding: const EdgeInsets.all(3),
@@ -488,8 +485,7 @@ class _Toggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+        child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: on ? PhlioColors.textPrimary : PhlioColors.surfaceElevated,
@@ -500,8 +496,7 @@ class _Toggle extends StatelessWidget {
                 size: 16, color: on ? PhlioColors.background : PhlioColors.textSecondary),
             const SizedBox(width: 6),
             Text(label,
-                style: TextStyle(
-                    color: on ? PhlioColors.background : PhlioColors.textSecondary, fontWeight: FontWeight.w700)),
+                style: TextStyle(color: on ? PhlioColors.background : PhlioColors.textSecondary, fontWeight: FontWeight.w700)),
           ]),
         ),
       );
@@ -521,8 +516,7 @@ class _OptionTile extends StatelessWidget {
         label: label,
         child: GestureDetector(
           onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+          child: Container(
             decoration: BoxDecoration(
               color: PhlioColors.surfaceInput,
               borderRadius: BorderRadius.circular(18),
@@ -531,12 +525,12 @@ class _OptionTile extends StatelessWidget {
             child: Column(children: [
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                  child: FittedBox(child: child),
+                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+                  child: Center(child: child),
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(6, 4, 6, 9),
+                padding: const EdgeInsets.fromLTRB(6, 2, 6, 9),
                 child: Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -560,9 +554,8 @@ class _BackdropPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = avatarBackdrops[value];
-    return SizedBox(
-      width: 96,
-      height: 96,
+    return AspectRatio(
+      aspectRatio: 1,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Stack(children: [
@@ -571,10 +564,10 @@ class _BackdropPreview extends StatelessWidget {
             Positioned(
               left: 18,
               right: 18,
-              bottom: 16,
-              height: 14,
+              bottom: 14,
+              height: 12,
               child: DecoratedBox(
-                  decoration: BoxDecoration(color: colors.$2, borderRadius: const BorderRadius.all(Radius.elliptical(60, 7)))),
+                  decoration: BoxDecoration(color: colors.$2, borderRadius: const BorderRadius.all(Radius.elliptical(60, 6)))),
             )
           else
             const Center(child: Icon(Icons.block_rounded, color: PhlioColors.textMuted, size: 26)),
@@ -634,8 +627,7 @@ class _PoseChip extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(pose.icon, size: 15, color: selected ? onFg : idleFg),
             const SizedBox(width: 5),
-            Text(pose.label,
-                style: TextStyle(color: selected ? onFg : idleFg, fontSize: 12.5, fontWeight: FontWeight.w700)),
+            Text(pose.label, style: TextStyle(color: selected ? onFg : idleFg, fontSize: 12.5, fontWeight: FontWeight.w700)),
           ]),
         ),
       ),

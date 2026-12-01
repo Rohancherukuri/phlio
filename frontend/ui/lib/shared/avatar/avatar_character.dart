@@ -9,6 +9,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'avatar_kit.dart';
 import 'avatar_mesh.dart';
 
 Color _c(Object? hex, Color fallback) {
@@ -39,6 +40,8 @@ const avatarOptions = <String, List<String>>{
   'top': ['tee', 'hoodie', 'shirt', 'jacket', 'kurta', 'dress', 'suit', 'trench', 'track'],
   'accessory': ['none', 'earrings', 'cap', 'beanie', 'headphones', 'bindi', 'nose_ring', 'scarf', 'cape', 'crown'],
   'background': ['studio', 'gradient', 'sunset', 'mint', 'night', 'none'],
+  // The modular 3D kit (avatar_kit.dart).
+  ...kitOptions,
 };
 
 const avatarSkinTones = [
@@ -79,6 +82,7 @@ class AvatarConfig {
     'eye_color': '#3B2416', 'brows': 'soft', 'mouth': 'smile', 'beard': 'none', 'glasses': 'none',
     'top': 'suit', 'top_color': '#2F6FD6', 'accent_color': '#F08A2E', 'pants_color': '#2A3554',
     'accessory': 'none', 'background': 'studio', 'blush': true, 'freckles': false,
+    ...kitDefaults,
   };
 
   final Map<String, dynamic> values;
