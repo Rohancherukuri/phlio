@@ -9,7 +9,7 @@
 // session check has resolved *and* [SplashScreen.ready] is true — a short
 // minimum so the mark's entrance always finishes instead of flashing.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design_system/colors.dart';

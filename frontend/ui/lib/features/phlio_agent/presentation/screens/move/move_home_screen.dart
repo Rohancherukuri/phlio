@@ -2,7 +2,7 @@
 // glance, your streak, Record / Add manual, and your activities. First open
 // shows the privacy intro.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:phlio/app/config/app_config.dart';
 import 'package:phlio/core/network/media_cache.dart';

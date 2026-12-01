@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Double-tap the sides of the picture; leave the centre play control alone.
 class VideoSeekGesture extends StatefulWidget {

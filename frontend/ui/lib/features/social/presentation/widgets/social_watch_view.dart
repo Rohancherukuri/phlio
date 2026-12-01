@@ -3,7 +3,7 @@ import 'video_details_sheet.dart';
 import 'content_owner_menu.dart';
 import '../../../../shared/music/song_picker.dart';
 import '../../../profile/presentation/controllers/avatar_controller.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/network/api_client.dart';

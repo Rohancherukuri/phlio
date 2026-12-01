@@ -6,7 +6,7 @@ import 'package:phlio/shared/content/content_surface.dart';
 // flow (date + time + participants) that ends in the signature ember
 // gradient "Book This Plan" pill.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../design_system/colors.dart';

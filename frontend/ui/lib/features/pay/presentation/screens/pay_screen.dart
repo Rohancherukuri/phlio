@@ -16,7 +16,7 @@ import 'package:phlio/shared/content/content_surface.dart';
 // ledger; recharge/bill/loan services are honest "coming soon" entries —
 // real rails require regulated partners (blueprint section 4).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 

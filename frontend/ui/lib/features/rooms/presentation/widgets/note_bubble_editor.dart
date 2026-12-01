@@ -4,7 +4,7 @@
 // snow, fizz) drawn by a fragment shader. Apply returns the style; Clear
 // goes back to the plain bubble.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../design_system/colors.dart';

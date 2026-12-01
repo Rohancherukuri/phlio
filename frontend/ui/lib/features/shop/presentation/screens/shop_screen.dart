@@ -5,7 +5,7 @@ import 'package:phlio/shared/widgets/notifications_button.dart';
 // Handmade is currently the only stocked category — the same layout
 // generalizes cleanly to any other Shop category once it has data.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/events/festival_banner.dart';
 

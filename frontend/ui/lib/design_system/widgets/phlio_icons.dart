@@ -5,7 +5,7 @@
 // render it through [PhlioIcon] (a drop-in for [Icon]) or use
 // [PhlioSendIcon] directly.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class PhlioIcons {
   /// Paper-plane send/share. Never pass to a plain [Icon]; use [PhlioIcon].

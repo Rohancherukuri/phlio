@@ -6,7 +6,7 @@
 // they read as one family rather than two unrelated components — a common
 // tell of "AI slop" UI is inconsistent button shapes across screens.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../colors.dart';
 import '../radii.dart';
 import '../spacing.dart';

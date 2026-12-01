@@ -12,7 +12,7 @@
 //                          Pin / Unpin, Copy text, more reactions
 //   [showRoomPins]         the pinned-messages sheet
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/di/service_locator.dart';

@@ -8,7 +8,7 @@
 //   giphy:<kind>:<id>      a GIPHY GIF or sticker
 // [FoxyStickerView] draws any of them; [showFoxyStickerSheet] picks one.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../shared/giphy/giphy_picker.dart';

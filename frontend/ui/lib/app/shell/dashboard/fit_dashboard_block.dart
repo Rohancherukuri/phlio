@@ -2,7 +2,7 @@
 // water, calories (eaten vs burned) or active minutes — and read the
 // animated, tappable chart; averages, goal days and best day underneath.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../design_system/colors.dart';
 import '../../../features/phlio_agent/presentation/screens/fit/fit_api.dart';

@@ -12,7 +12,7 @@
 // Explore (`BookDiscoveryScreen(explore: true)`): search everything with
 // vertical chips.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phlio/shared/widgets/notifications_button.dart';
 

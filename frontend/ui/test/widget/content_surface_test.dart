@@ -2,7 +2,7 @@ import 'package:phlio/features/social/presentation/widgets/social_videos_view.da
 import 'package:phlio/features/social/presentation/controllers/video_library.dart';
 import 'package:phlio/features/social/presentation/widgets/social_clips_view.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phlio/core/di/service_locator.dart';

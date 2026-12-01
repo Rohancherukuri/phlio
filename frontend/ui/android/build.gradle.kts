@@ -19,6 +19,20 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// file_picker 11 and audio_session only apply the Kotlin plugin on AGP < 9:
+// on AGP 9 they expect its built-in Kotlin, which Flutter keeps off
+// (android.builtInKotlin=false). Without this their Kotlin never compiles
+// ("cannot find symbol FilePickerPlugin"). Drop it once they handle both.
+subprojects {
+    if (name == "file_picker" || name == "audio_session") {
+        pluginManager.withPlugin("com.android.library") {
+            if (!pluginManager.hasPlugin("org.jetbrains.kotlin.android")) {
+                pluginManager.apply("org.jetbrains.kotlin.android")
+            }
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }

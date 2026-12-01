@@ -2,7 +2,7 @@
 // theme sheet: background colour, wallpaper (none / photo / live shader
 // presets), dim, and animated effects with tint and intensity.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 

@@ -2,7 +2,7 @@
 // where a full error screen would be disruptive; the surrounding content
 // stays visible and the user can just try again.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/result/result.dart';
 
 void showErrorSnackBar(BuildContext context, Failure failure) {

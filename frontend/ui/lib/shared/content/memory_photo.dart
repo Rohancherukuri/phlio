@@ -6,7 +6,7 @@ import 'package:video_player/video_player.dart';
 import '../../features/rooms/data/datasources/messaging_api.dart';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/config/app_config.dart';
 import '../../core/di/service_locator.dart';

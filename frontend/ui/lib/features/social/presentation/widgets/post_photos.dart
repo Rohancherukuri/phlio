@@ -3,7 +3,7 @@
 // landscape), cropped to fill. Several photos become a swipeable carousel
 // with a "2/5" counter and dots; the first photo sets the frame.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/config/app_config.dart';
 import '../../../../core/network/media_cache.dart';

@@ -6,7 +6,7 @@ import '../../../profile/presentation/widgets/memories_screen.dart';
 // slices) with an "All" chip to see everything. Foxy anchors the empty
 // state so a fresh account feels greeted rather than broken.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 import 'package:go_router/go_router.dart';

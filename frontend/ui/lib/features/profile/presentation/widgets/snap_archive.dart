@@ -15,7 +15,7 @@
 import '../../../../shared/media/phlio_look_data.dart';
 import '../../../../shared/media/smart_filter_editor.dart';
 import '../../../../shared/media/smart_filters.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 

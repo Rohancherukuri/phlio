@@ -12,7 +12,7 @@
 //
 // Backend: backend/app/api/v1/moments.py (viewers, reaction, comments).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/di/service_locator.dart';

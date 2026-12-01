@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:phlio/features/social/presentation/controllers/video_library.dart';
 import 'package:phlio/features/profile/presentation/widgets/profile_posts.dart';
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart' hide ThemeData;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -4,7 +4,7 @@
 // (see `shared/widgets/error_snackbar.dart`), but a first load with
 // nothing to show yet needs a dedicated state.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/result/result.dart';
 import '../../design_system/colors.dart';
 import '../../design_system/spacing.dart';

@@ -6,7 +6,7 @@
 // similar song is a playable Audius track; lyric-search results that aren't
 // on Audius are listed but can't be played.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/service_locator.dart';

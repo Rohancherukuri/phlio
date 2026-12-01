@@ -8,7 +8,7 @@ import 'package:phlio/shared/location/location_message.dart';
 import 'package:phlio/shared/pay/payment_message.dart';
 import 'package:phlio/shared/appearance/appearance.dart';
 import 'package:phlio/shared/social/profile_share_card.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../design_system/widgets/phlio_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;

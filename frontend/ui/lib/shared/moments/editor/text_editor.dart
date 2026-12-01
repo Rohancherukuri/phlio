@@ -13,7 +13,7 @@
 // videos (as live overlays) and snaps all render it the same way.
 
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../content/mentions.dart';

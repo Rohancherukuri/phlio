@@ -1,5 +1,5 @@
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One album per consecutive group; documents and voice messages keep order.
 class DmMediaAlbum extends StatelessWidget {

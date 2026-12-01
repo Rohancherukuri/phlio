@@ -6,7 +6,7 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../design_system/colors.dart';
 import '../../../../design_system/typography.dart';
@@ -25,9 +25,9 @@ class OnboardingBackdrop extends StatefulWidget {
 
 class _OnboardingBackdropState extends State<OnboardingBackdrop>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _drift = AnimationController(
-      vsync: this, duration: const Duration(seconds: 18))
-    ..repeat();
+  late final AnimationController _drift =
+      AnimationController(vsync: this, duration: const Duration(seconds: 18))
+        ..repeat();
 
   @override
   void dispose() {
@@ -48,10 +48,16 @@ class _OnboardingBackdropState extends State<OnboardingBackdrop>
               builder: (context, _) {
                 final t = _drift.value * 2 * math.pi;
                 return Stack(fit: StackFit.expand, children: [
-                  _glow(Alignment(-0.9 + math.sin(t) * 0.15, -0.85 + math.cos(t) * 0.08),
-                      PhlioColors.brandViolet, 0.13),
-                  _glow(Alignment(0.95 + math.cos(t) * 0.12, 0.9 + math.sin(t) * 0.1),
-                      PhlioColors.brandPeach, 0.08),
+                  _glow(
+                      Alignment(-0.9 + math.sin(t) * 0.15,
+                          -0.85 + math.cos(t) * 0.08),
+                      PhlioColors.brandViolet,
+                      0.13),
+                  _glow(
+                      Alignment(
+                          0.95 + math.cos(t) * 0.12, 0.9 + math.sin(t) * 0.1),
+                      PhlioColors.brandPeach,
+                      0.08),
                 ]);
               },
             ),
@@ -148,8 +154,8 @@ class OnboardingField extends StatelessWidget {
         labelText: label,
         labelStyle: PhlioTypography.body
             .copyWith(fontSize: 16.5, color: PhlioColors.textMuted),
-        floatingLabelStyle: PhlioTypography.label.copyWith(
-            fontSize: 14, color: PhlioColors.textSecondary),
+        floatingLabelStyle: PhlioTypography.label
+            .copyWith(fontSize: 14, color: PhlioColors.textSecondary),
         filled: true,
         fillColor: PhlioColors.surface.withValues(alpha: 0.72),
         contentPadding:
@@ -163,8 +169,8 @@ class OnboardingField extends StatelessWidget {
         enabledBorder: border(error
             ? PhlioColors.danger.withValues(alpha: 0.8)
             : PhlioColors.border.withValues(alpha: 0.9)),
-        focusedBorder: border(
-            error ? PhlioColors.danger : PhlioColors.brandLavender, 1.6),
+        focusedBorder:
+            border(error ? PhlioColors.danger : PhlioColors.brandLavender, 1.6),
         errorBorder: border(PhlioColors.danger.withValues(alpha: 0.8)),
         focusedErrorBorder: border(PhlioColors.danger, 1.4),
       ),
@@ -260,8 +266,7 @@ class FoxyBubble extends StatefulWidget {
   State<FoxyBubble> createState() => _FoxyBubbleState();
 }
 
-class _FoxyBubbleState extends State<FoxyBubble>
-    with TickerProviderStateMixin {
+class _FoxyBubbleState extends State<FoxyBubble> with TickerProviderStateMixin {
   late AnimationController _type;
   late final AnimationController _pop = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 420))
@@ -275,8 +280,8 @@ class _FoxyBubbleState extends State<FoxyBubble>
 
   AnimationController _typer() {
     final ms = (widget.text.length * 26).clamp(260, 2400);
-    final c = AnimationController(
-        vsync: this, duration: Duration(milliseconds: ms));
+    final c =
+        AnimationController(vsync: this, duration: Duration(milliseconds: ms));
     c.addStatusListener((status) {
       if (status == AnimationStatus.completed) widget.onTyping?.call(false);
     });
@@ -328,8 +333,8 @@ class _FoxyBubbleState extends State<FoxyBubble>
                 tail: widget.tail,
                 fill: tone == null
                     ? PhlioColors.surfaceElevated
-                    : Color.alphaBlend(
-                        tone.withValues(alpha: 0.14), PhlioColors.surfaceElevated),
+                    : Color.alphaBlend(tone.withValues(alpha: 0.14),
+                        PhlioColors.surfaceElevated),
                 stroke: tone?.withValues(alpha: 0.6) ??
                     PhlioColors.border.withValues(alpha: 0.9),
               ),
@@ -360,7 +365,8 @@ class _FoxyBubbleState extends State<FoxyBubble>
 }
 
 class _BubblePainter extends CustomPainter {
-  _BubblePainter({required this.tail, required this.fill, required this.stroke});
+  _BubblePainter(
+      {required this.tail, required this.fill, required this.stroke});
 
   final BubbleTail tail;
   final Color fill, stroke;
@@ -370,8 +376,8 @@ class _BubblePainter extends CustomPainter {
     const r = 20.0;
     final path = Path();
     if (tail == BubbleTail.left) {
-      final body = RRect.fromLTRBR(10, 0, size.width, size.height,
-          const Radius.circular(r));
+      final body = RRect.fromLTRBR(
+          10, 0, size.width, size.height, const Radius.circular(r));
       path.addRRect(body);
       final cy = math.min(size.height / 2, 34.0);
       path.moveTo(11, cy - 9);
@@ -379,13 +385,14 @@ class _BubblePainter extends CustomPainter {
       path.quadraticBezierTo(6, cy + 6, 11, cy + 9);
       path.close();
     } else {
-      final body = RRect.fromLTRBR(0, 0, size.width, size.height - 10,
-          const Radius.circular(r));
+      final body = RRect.fromLTRBR(
+          0, 0, size.width, size.height - 10, const Radius.circular(r));
       path.addRRect(body);
       final cx = size.width / 2;
       path.moveTo(cx - 10, size.height - 11);
       path.quadraticBezierTo(cx - 2, size.height - 4, cx + 2, size.height);
-      path.quadraticBezierTo(cx + 6, size.height - 6, cx + 10, size.height - 11);
+      path.quadraticBezierTo(
+          cx + 6, size.height - 6, cx + 10, size.height - 11);
       path.close();
     }
     final merged = Path.combine(PathOperation.union, path, Path());
@@ -501,7 +508,8 @@ class _ConfettiPainter extends CustomPainter {
       const drag = 2.2, gravity = 900.0;
       final damp = (1 - math.exp(-drag * t)) / drag;
       final x = o.dx + math.cos(b.angle) * b.speed * damp;
-      final y = o.dy + math.sin(b.angle) * b.speed * damp +
+      final y = o.dy +
+          math.sin(b.angle) * b.speed * damp +
           gravity * (t / drag - damp / drag);
       final life = (1 - (t / 2.5)).clamp(0.0, 1.0);
       if (life <= 0) continue;
@@ -514,7 +522,8 @@ class _ConfettiPainter extends CustomPainter {
         case 0:
           canvas.drawRRect(
               RRect.fromRectAndRadius(
-                  Rect.fromCenter(center: Offset.zero, width: b.size, height: b.size * 1.8),
+                  Rect.fromCenter(
+                      center: Offset.zero, width: b.size, height: b.size * 1.8),
                   const Radius.circular(1.5)),
               paint);
         case 1:
@@ -522,7 +531,10 @@ class _ConfettiPainter extends CustomPainter {
         default:
           canvas.drawRRect(
               RRect.fromRectAndRadius(
-                  Rect.fromCenter(center: Offset.zero, width: b.size * 2.2, height: b.size * 0.7),
+                  Rect.fromCenter(
+                      center: Offset.zero,
+                      width: b.size * 2.2,
+                      height: b.size * 0.7),
                   const Radius.circular(2)),
               paint);
       }

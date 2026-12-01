@@ -5,7 +5,7 @@
 // then save the ten backup codes. When it's on, every sign-in (password,
 // Google or Apple) asks for a code too. Server: /auth/2fa/*.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';

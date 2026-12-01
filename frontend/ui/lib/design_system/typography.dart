@@ -6,7 +6,7 @@
 //  * Quicksand — rounded display face reserved for the wordmark, big
 //    numerals and splash/login headlines where the brand should feel soft.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'colors.dart';
 
 abstract final class PhlioTypography {

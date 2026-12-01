@@ -29,7 +29,7 @@ import '../../shared/content/content_surface.dart';
 // transition) — that's the correct, native feel for a bottom nav, and
 // `StatefulShellRoute.indexedStack` gives it for free.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -147,11 +147,11 @@ final routerProvider = Provider<GoRouter>((ref) {
               _fadeThroughPage(const AddAccountScreen())),
       GoRoute(
           path: '/shared/:platform/:ref',
-          builder: (context, state) => ContentDetailScreen(
+          pageBuilder: (context, state) => _materialPage(state, ContentDetailScreen(
               path:
-                  '${state.pathParameters['platform']}/${state.pathParameters['ref']}')),
+                  '${state.pathParameters['platform']}/${state.pathParameters['ref']}'))),
       GoRoute(
-          path: '/splash', builder: (context, state) => const SplashScreen()),
+          path: '/splash', pageBuilder: (context, state) => _materialPage(state, const SplashScreen())),
       GoRoute(
         path: '/login',
         pageBuilder: (context, state) => _fadeThroughPage(const LoginScreen()),
@@ -183,19 +183,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/call/:callId',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final data = state.extra as Map<String, dynamic>? ?? {};
-          return CallScreen(
+          return _materialPage(state, CallScreen(
               callId: state.pathParameters['callId']!,
               name: data['name'] as String? ?? 'Call',
               video: data['video'] == true,
-              incoming: data['incoming'] == true);
+              incoming: data['incoming'] == true));
         },
       ),
       GoRoute(
         // Phlio Move activity (notifications and shared links).
         path: '/activity/:id',
-        builder: (context, state) => MoveActivityScreen(id: state.pathParameters['id']!),
+        pageBuilder: (context, state) => _materialPage(state, MoveActivityScreen(id: state.pathParameters['id']!)),
       ),
       GoRoute(
         path: '/dm/:username',
@@ -261,3 +261,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// A platform page transition for routes without a custom one. go_router
+/// only picks Material pages by itself under the old
+/// package:flutter/material.dart MaterialApp, so pages are built explicitly.
+Page<void> _materialPage(GoRouterState state, Widget child) =>
+    MaterialPage<void>(key: state.pageKey, child: child);

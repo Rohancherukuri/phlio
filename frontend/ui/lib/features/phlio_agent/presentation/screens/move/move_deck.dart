@@ -9,7 +9,7 @@
 //
 // Backend: GET /activities/feed (backend/app/api/v1/activities.py).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

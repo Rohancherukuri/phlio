@@ -2,7 +2,7 @@ import 'package:phlio/shared/content/content_surface.dart';
 // Room detail/chat screen — mirrors the Rooms two-pane thread style:
 // thread (e.g. "#general"): Discord-style full-width rows + a composer bar.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../design_system/widgets/phlio_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;

@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Status is supplied by verification, never inferred from animation completion.
 class PaymentStatusView extends StatefulWidget {

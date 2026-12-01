@@ -5,7 +5,7 @@
 // "coming soon" tap response instead of being silently hidden — being
 // upfront about the roadmap beats a grid that mysteriously has gaps.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../design_system/colors.dart';
 import '../../../../design_system/radii.dart';

@@ -2,7 +2,7 @@
 // its menu: cast, queue, Watch later, playlist, share, not interested,
 // don't recommend creator and report — plus Edit/Delete for the owner.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../design_system/widgets/phlio_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

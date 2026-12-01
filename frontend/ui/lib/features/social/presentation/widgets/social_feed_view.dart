@@ -8,7 +8,7 @@ import '../../../../shared/content/social_comments_sheet.dart';
 // live inside the Social home's Posts tab (and anywhere else a feed is
 // needed) without dragging a Scaffold along.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../design_system/colors.dart';

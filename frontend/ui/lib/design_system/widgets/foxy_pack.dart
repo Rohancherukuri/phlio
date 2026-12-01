@@ -7,7 +7,7 @@
 // GIFs sheet the composer and the document reactions share, and
 // [FoxyReactionChip] renders one reaction at chip size.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../colors.dart';
 import '../radii.dart';

@@ -7,7 +7,7 @@ import '../../../../shared/music/song_picker.dart';
 import '../../../profile/presentation/controllers/avatar_controller.dart';
 import '../../../authentication/presentation/controllers/auth_controller.dart';
 import 'video_thumbnail.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../design_system/widgets/phlio_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';

@@ -3,7 +3,7 @@
 // three states that matter: normal tap, loading (tap disabled), and
 // disabled (`onPressed: null`).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phlio/design_system/widgets/phlio_button.dart';
 

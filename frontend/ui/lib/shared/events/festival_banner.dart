@@ -10,7 +10,7 @@
 // It renders nothing when no event is on, and people can dismiss a banner
 // for the rest of the session.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lottie/lottie.dart';

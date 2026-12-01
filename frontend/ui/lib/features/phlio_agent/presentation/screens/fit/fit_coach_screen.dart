@@ -5,7 +5,7 @@
 // are labelled as a preview, so nobody mistakes them for advice from a model.
 
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:phlio/design_system/colors.dart';
 import 'package:phlio/design_system/typography.dart';

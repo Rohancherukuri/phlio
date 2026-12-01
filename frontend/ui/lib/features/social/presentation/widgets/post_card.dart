@@ -8,7 +8,7 @@ import 'package:phlio/shared/content/content_surface.dart';
 // cards: avatar + author row, text, an optional image, and a like/comment/
 // share action row.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/config/app_config.dart';
 import '../../../profile/presentation/widgets/profile_posts.dart';

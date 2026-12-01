@@ -12,7 +12,7 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart' show DioException;
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';

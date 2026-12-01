@@ -4,7 +4,7 @@ import 'video_settings_panel.dart';
 import '../../../../shared/content/social_comments_sheet.dart';
 import '../../../../app/router/app_router.dart';
 import '../../../../shared/content/content_surface.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../design_system/widgets/phlio_icons.dart';
 import '../../../../design_system/colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

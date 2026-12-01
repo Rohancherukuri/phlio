@@ -6,7 +6,7 @@
 //  * [PendingActivityBanner]: "View <name>'s activity" at the top of the
 //    Agent explore tab (set by [openActivityFromPost], e.g. from shares).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';

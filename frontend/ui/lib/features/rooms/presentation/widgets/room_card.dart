@@ -1,5 +1,5 @@
 import 'package:phlio/shared/content/content_surface.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../design_system/colors.dart';
 import '../../../../design_system/spacing.dart';

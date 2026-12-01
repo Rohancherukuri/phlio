@@ -1,5 +1,5 @@
 import 'package:phlio/features/social/presentation/widgets/social_explore_posts_view.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phlio/features/social/presentation/controllers/video_library.dart';

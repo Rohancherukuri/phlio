@@ -7,7 +7,7 @@
 // rather than hardcode a color literal, so a future rebrand is a one-file
 // change.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Static color tokens for Phlio's (currently dark-only) theme.
 ///

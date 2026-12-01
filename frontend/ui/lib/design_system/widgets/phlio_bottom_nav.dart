@@ -7,7 +7,7 @@
 // action sheet, tray triggers the platform switcher sheet, and neither is
 // ever "selected".
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../colors.dart';
 import '../typography.dart';
 

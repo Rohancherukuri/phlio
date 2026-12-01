@@ -16,7 +16,7 @@
 // needs no backend change. Tapping a headline or trend opens every post in
 // that topic.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 

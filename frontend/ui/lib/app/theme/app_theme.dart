@@ -5,8 +5,9 @@
 // invents a new color or radius that isn't already named in
 // `design_system/colors.dart` etc.
 
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoPageTransitionsBuilder;
+import 'package:material_ui/material_ui.dart';
 import '../../design_system/colors.dart';
 import '../../design_system/radii.dart';
 import '../../design_system/typography.dart';
@@ -80,8 +81,10 @@ abstract final class AppTheme {
           borderRadius: BorderRadius.circular(PhlioRadii.xl + 4),
           side: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
         ),
-        titleTextStyle: PhlioTypography.title.copyWith(color: PhlioColors.textPrimary),
-        contentTextStyle: PhlioTypography.body.copyWith(color: PhlioColors.textSecondary, height: 1.45),
+        titleTextStyle:
+            PhlioTypography.title.copyWith(color: PhlioColors.textPrimary),
+        contentTextStyle: PhlioTypography.body
+            .copyWith(color: PhlioColors.textSecondary, height: 1.45),
         actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       ),
@@ -94,12 +97,15 @@ abstract final class AppTheme {
           borderRadius: PhlioRadii.lgRadius,
           side: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
         ),
-        textStyle: PhlioTypography.body.copyWith(color: PhlioColors.textPrimary),
-        labelTextStyle: WidgetStatePropertyAll(PhlioTypography.body.copyWith(color: PhlioColors.textPrimary)),
+        textStyle:
+            PhlioTypography.body.copyWith(color: PhlioColors.textPrimary),
+        labelTextStyle: WidgetStatePropertyAll(
+            PhlioTypography.body.copyWith(color: PhlioColors.textPrimary)),
       ),
       menuTheme: MenuThemeData(
         style: MenuStyle(
-          backgroundColor: const WidgetStatePropertyAll(PhlioColors.surfaceInput),
+          backgroundColor:
+              const WidgetStatePropertyAll(PhlioColors.surfaceInput),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
           elevation: const WidgetStatePropertyAll(6),
           shape: WidgetStatePropertyAll(RoundedRectangleBorder(
@@ -109,11 +115,14 @@ abstract final class AppTheme {
         ),
       ),
       dropdownMenuTheme: DropdownMenuThemeData(
-        textStyle: PhlioTypography.body.copyWith(color: PhlioColors.textPrimary),
+        textStyle:
+            PhlioTypography.body.copyWith(color: PhlioColors.textPrimary),
         menuStyle: MenuStyle(
-          backgroundColor: const WidgetStatePropertyAll(PhlioColors.surfaceInput),
+          backgroundColor:
+              const WidgetStatePropertyAll(PhlioColors.surfaceInput),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-          shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: PhlioRadii.lgRadius)),
+          shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: PhlioRadii.lgRadius)),
         ),
       ),
       tooltipTheme: TooltipThemeData(
@@ -122,7 +131,8 @@ abstract final class AppTheme {
           borderRadius: PhlioRadii.smRadius,
           border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
         ),
-        textStyle: PhlioTypography.caption.copyWith(color: PhlioColors.textPrimary),
+        textStyle:
+            PhlioTypography.caption.copyWith(color: PhlioColors.textPrimary),
         waitDuration: const Duration(milliseconds: 400),
       ),
       datePickerTheme: DatePickerThemeData(
@@ -137,22 +147,29 @@ abstract final class AppTheme {
         headerForegroundColor: PhlioColors.textPrimary,
         headerHeadlineStyle: PhlioTypography.headline,
         dividerColor: PhlioColors.borderSubtle,
-        todayForegroundColor: const WidgetStatePropertyAll(PhlioColors.brandPeach),
+        todayForegroundColor:
+            const WidgetStatePropertyAll(PhlioColors.brandPeach),
         todayBorder: const BorderSide(color: PhlioColors.brandPeach),
-        dayForegroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected)
-            ? PhlioColors.textOnBrand
-            : s.contains(WidgetState.disabled)
-                ? PhlioColors.textDisabled
+        dayForegroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected)
+                ? PhlioColors.textOnBrand
+                : s.contains(WidgetState.disabled)
+                    ? PhlioColors.textDisabled
+                    : PhlioColors.textPrimary),
+        dayBackgroundColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? PhlioColors.brandPeach : null),
+        yearForegroundColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? PhlioColors.textOnBrand
                 : PhlioColors.textPrimary),
-        dayBackgroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? PhlioColors.brandPeach : null),
-        yearForegroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? PhlioColors.textOnBrand : PhlioColors.textPrimary),
-        yearBackgroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? PhlioColors.brandPeach : null),
-        rangeSelectionBackgroundColor: PhlioColors.brandPeach.withValues(alpha: 0.18),
-        cancelButtonStyle: TextButton.styleFrom(foregroundColor: PhlioColors.textSecondary),
-        confirmButtonStyle: TextButton.styleFrom(foregroundColor: PhlioColors.brandPeach),
+        yearBackgroundColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? PhlioColors.brandPeach : null),
+        rangeSelectionBackgroundColor:
+            PhlioColors.brandPeach.withValues(alpha: 0.18),
+        cancelButtonStyle:
+            TextButton.styleFrom(foregroundColor: PhlioColors.textSecondary),
+        confirmButtonStyle:
+            TextButton.styleFrom(foregroundColor: PhlioColors.brandPeach),
       ),
       timePickerTheme: TimePickerThemeData(
         backgroundColor: PhlioColors.surface,
@@ -163,24 +180,33 @@ abstract final class AppTheme {
         ),
         dialBackgroundColor: PhlioColors.surfaceInput,
         dialHandColor: PhlioColors.brandPeach,
-        dialTextColor: WidgetStateColor.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? PhlioColors.textOnBrand : PhlioColors.textPrimary),
+        dialTextColor: WidgetStateColor.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? PhlioColors.textOnBrand
+                : PhlioColors.textPrimary),
         hourMinuteColor: WidgetStateColor.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? PhlioColors.brandPeach.withValues(alpha: 0.18) : PhlioColors.surfaceInput),
-        hourMinuteTextColor: WidgetStateColor.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? PhlioColors.brandPeach : PhlioColors.textPrimary),
+            s.contains(WidgetState.selected)
+                ? PhlioColors.brandPeach.withValues(alpha: 0.18)
+                : PhlioColors.surfaceInput),
+        hourMinuteTextColor: WidgetStateColor.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? PhlioColors.brandPeach
+                : PhlioColors.textPrimary),
         dayPeriodColor: PhlioColors.brandPeach.withValues(alpha: 0.18),
         dayPeriodTextColor: PhlioColors.textPrimary,
         dayPeriodBorderSide: const BorderSide(color: PhlioColors.border),
         entryModeIconColor: PhlioColors.textSecondary,
         helpTextStyle: PhlioTypography.caption,
-        cancelButtonStyle: TextButton.styleFrom(foregroundColor: PhlioColors.textSecondary),
-        confirmButtonStyle: TextButton.styleFrom(foregroundColor: PhlioColors.brandPeach),
+        cancelButtonStyle:
+            TextButton.styleFrom(foregroundColor: PhlioColors.textSecondary),
+        confirmButtonStyle:
+            TextButton.styleFrom(foregroundColor: PhlioColors.brandPeach),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: PhlioColors.brandPeach,
-          textStyle: PhlioTypography.label.copyWith(fontWeight: FontWeight.w700),
+          textStyle:
+              PhlioTypography.label.copyWith(fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(borderRadius: PhlioRadii.pillRadius),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         ),
@@ -189,7 +215,8 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: PhlioColors.textPrimary,
           foregroundColor: PhlioColors.backgroundDeep,
-          textStyle: PhlioTypography.label.copyWith(fontWeight: FontWeight.w700),
+          textStyle:
+              PhlioTypography.label.copyWith(fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(borderRadius: PhlioRadii.pillRadius),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         ),
@@ -198,7 +225,8 @@ abstract final class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: PhlioColors.textPrimary,
           side: const BorderSide(color: PhlioColors.border),
-          textStyle: PhlioTypography.label.copyWith(fontWeight: FontWeight.w700),
+          textStyle:
+              PhlioTypography.label.copyWith(fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(borderRadius: PhlioRadii.pillRadius),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         ),
@@ -208,38 +236,52 @@ abstract final class AppTheme {
         selectedColor: PhlioColors.brandPeach.withValues(alpha: 0.18),
         side: const BorderSide(color: PhlioColors.border),
         shape: RoundedRectangleBorder(borderRadius: PhlioRadii.pillRadius),
-        labelStyle: PhlioTypography.label.copyWith(color: PhlioColors.textPrimary),
-        secondaryLabelStyle: PhlioTypography.label.copyWith(color: PhlioColors.textPrimary),
+        labelStyle:
+            PhlioTypography.label.copyWith(color: PhlioColors.textPrimary),
+        secondaryLabelStyle:
+            PhlioTypography.label.copyWith(color: PhlioColors.textPrimary),
         checkmarkColor: PhlioColors.brandPeach,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? PhlioColors.backgroundDeep : PhlioColors.textMuted),
-        trackColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? PhlioColors.brandPeach : PhlioColors.surfaceInput),
-        trackOutlineColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? Colors.transparent : PhlioColors.border),
+        thumbColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? PhlioColors.backgroundDeep
+                : PhlioColors.textMuted),
+        trackColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? PhlioColors.brandPeach
+                : PhlioColors.surfaceInput),
+        trackOutlineColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? Colors.transparent
+                : PhlioColors.border),
       ),
       checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? PhlioColors.brandPeach : Colors.transparent),
+        fillColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? PhlioColors.brandPeach
+                : Colors.transparent),
         checkColor: const WidgetStatePropertyAll(PhlioColors.backgroundDeep),
         side: const BorderSide(color: PhlioColors.textMuted, width: 1.6),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? PhlioColors.brandPeach : PhlioColors.textMuted),
+        fillColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? PhlioColors.brandPeach
+                : PhlioColors.textMuted),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: PhlioColors.textSecondary,
         textColor: PhlioColors.textPrimary,
-        titleTextStyle: PhlioTypography.bodyStrong.copyWith(color: PhlioColors.textPrimary),
+        titleTextStyle:
+            PhlioTypography.bodyStrong.copyWith(color: PhlioColors.textPrimary),
         subtitleTextStyle: PhlioTypography.caption,
         shape: RoundedRectangleBorder(borderRadius: PhlioRadii.mdRadius),
       ),
-      dividerTheme: const DividerThemeData(color: PhlioColors.borderSubtle, thickness: 0.6, space: 1),
+      dividerTheme: const DividerThemeData(
+          color: PhlioColors.borderSubtle, thickness: 0.6, space: 1),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: PhlioColors.brandPeach,
         linearTrackColor: PhlioColors.surfaceInput,
@@ -251,13 +293,15 @@ abstract final class AppTheme {
         thumbColor: PhlioColors.textPrimary,
         overlayColor: PhlioColors.brandPeach.withValues(alpha: 0.12),
         valueIndicatorColor: PhlioColors.surfaceElevated,
-        valueIndicatorTextStyle: PhlioTypography.caption.copyWith(color: PhlioColors.textPrimary),
+        valueIndicatorTextStyle:
+            PhlioTypography.caption.copyWith(color: PhlioColors.textPrimary),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           backgroundColor: PhlioColors.surfaceInput,
           foregroundColor: PhlioColors.textSecondary,
-          selectedBackgroundColor: PhlioColors.brandPeach.withValues(alpha: 0.18),
+          selectedBackgroundColor:
+              PhlioColors.brandPeach.withValues(alpha: 0.18),
           selectedForegroundColor: PhlioColors.textPrimary,
           side: const BorderSide(color: PhlioColors.border),
           textStyle: PhlioTypography.label,

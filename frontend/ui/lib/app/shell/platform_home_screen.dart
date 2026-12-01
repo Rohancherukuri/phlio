@@ -13,7 +13,7 @@ import 'package:phlio/shared/content/content_surface.dart';
 //   Rooms -> discovery · Book -> listings · Shop -> marketplace · Agent ->
 //   Foxy chat · Stream/News -> honest "coming soon" platform page.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/book/presentation/screens/book_discovery_screen.dart';

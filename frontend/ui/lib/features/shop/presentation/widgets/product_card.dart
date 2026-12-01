@@ -5,7 +5,7 @@ import 'package:phlio/shared/content/content_surface.dart';
 // wired up — see assets/images/README.md), an animated heart/favorite
 // toggle, title, and price.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../design_system/colors.dart';
 import '../../../../design_system/radii.dart';

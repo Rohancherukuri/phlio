@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phlio/features/rooms/presentation/widgets/chat_composer.dart';
 import 'package:phlio/features/rooms/presentation/widgets/chat_policy.dart';

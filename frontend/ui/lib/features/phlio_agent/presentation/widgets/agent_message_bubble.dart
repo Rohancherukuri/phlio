@@ -3,7 +3,7 @@
 // left-aligned with the fox avatar and a dark bubble, optionally followed
 // by an `AgentPlanCard`.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../design_system/colors.dart';
 import '../../../../design_system/radii.dart';

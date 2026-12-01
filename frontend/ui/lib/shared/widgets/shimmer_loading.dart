@@ -13,7 +13,7 @@
 // reduces perceived load time and avoids the whole screen "popping" once
 // data resolves.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../design_system/colors.dart';
 import '../../design_system/radii.dart';

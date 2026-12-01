@@ -1,5 +1,5 @@
 import '../../../../shared/giphy/giphy_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../design_system/colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../design_system/widgets/foxy_pack.dart';

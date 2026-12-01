@@ -1,7 +1,7 @@
 import 'package:phlio/features/profile/presentation/widgets/memories_screen.dart';
 import 'package:phlio/features/activity/presentation/controllers/activity_controller.dart';
 import 'package:phlio/features/activity/domain/entities/activity_entity.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phlio/shared/content/content_surface.dart';

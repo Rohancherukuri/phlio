@@ -2,7 +2,7 @@
 // of each screen instantiating its own `CircularProgressIndicator` with
 // slightly different sizing/coloring.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../design_system/colors.dart';
 
 class PhlioLoadingIndicator extends StatelessWidget {

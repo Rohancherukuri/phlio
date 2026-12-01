@@ -13,7 +13,7 @@ import 'package:phlio/shared/content/content_surface.dart';
 //
 // The first tile opens 24-hour content reshares; creator circles open profiles.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../../app/config/app_config.dart';
 import '../controllers/video_library.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

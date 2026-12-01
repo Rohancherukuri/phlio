@@ -2,7 +2,7 @@ import '../../../../shared/realtime/realtime_screen.dart';
 import 'package:phlio/shared/content/content_surface.dart';
 // Rooms Home hosts friends and search; conversations use the responsive room drawer.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 

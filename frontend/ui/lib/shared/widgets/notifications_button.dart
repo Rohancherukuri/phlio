@@ -4,7 +4,7 @@
 // News, red Stream, rose Book, gold Pay, peach Foxy (the same colours as the
 // island and the notifications screen; NotifPlatform).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 

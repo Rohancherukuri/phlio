@@ -2,7 +2,7 @@
 // (see video_upload_flow.dart). Kept as a thin wrapper so existing call
 // sites keep working.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'video_upload_flow.dart';
 

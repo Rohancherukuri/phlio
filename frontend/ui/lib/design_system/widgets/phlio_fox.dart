@@ -11,7 +11,7 @@ import 'foxy_stickers.dart';
 // the static art with a gentle bob. [PhlioFoxAnimation] plays a looping act
 // on the puppet. [PhlioStickers] is the chat sticker catalog.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../colors.dart';
 import 'foxy_puppet.dart';
 
