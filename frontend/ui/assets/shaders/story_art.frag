@@ -164,7 +164,8 @@ void main() {
     c = mix(flat3, flat3 * 0.55, dots * smoothstep(0.55, 0.25, l));
     c *= 1.0 - smoothstep(0.25, 0.55, edges(uv, 1.3 * px));
     c = mix(vec3(luma(c)), c, 1.35);
-  } else if (fx == 2 || fx == 3) { // cartoon / anime: smooth cels and outlines
+  }
+  if (fx == 2 || fx == 3) { // cartoon / anime: smooth cels and outlines
     vec3 smooth3 = kuwahara(uv, (fx == 2 ? 4.0 : 3.0) * px);
     float lv = luma(smooth3);
     float bands = fx == 2 ? 5.0 : 3.0;
@@ -177,7 +178,8 @@ void main() {
     }
     float e = smoothstep(fx == 2 ? 0.35 : 0.5, 0.9, edges(uv, 1.2 * px));
     c = mix(c, vec3(0.05, 0.04, 0.08), e);
-  } else if (fx == 4) { // watercolour: bleeding pigment, dark wet edges, paper
+  }
+  if (fx == 4) { // watercolour: bleeding pigment, dark wet edges, paper
     vec2 w = (vec2(noise(uv * 18.0), noise(uv * 18.0 + 5.0)) - 0.5) * 0.008;
     vec3 wash = kuwahara(uv + w, 3.0 * px);
     wash = mix(wash, floor(wash * 8.0 + 0.5) / 8.0, 0.5);
@@ -185,12 +187,14 @@ void main() {
     c = mix(wash, wash * 0.7, rim * 0.6);
     float paper = 0.92 + 0.08 * noise(frag * 0.35) + 0.04 * noise(frag * 0.05);
     c = mix(vec3(1.0), c, 0.88) * paper;
-  } else if (fx == 5) { // oil painting: Kuwahara + brush texture
+  }
+  if (fx == 5) { // oil painting: Kuwahara + brush texture
     c = kuwahara(uv, 4.0 * px);
     float stroke = noise(vec2(frag.x * 0.15, frag.y * 0.04)) * 0.5 + noise(frag * 0.08) * 0.5;
     c *= 0.9 + stroke * 0.2;
     c = mix(vec3(luma(c)), c, 1.2);
-  } else if (fx == 6 || fx == 7) { // pencil sketch / charcoal
+  }
+  if (fx == 6 || fx == 7) { // pencil sketch / charcoal
     float inv = 1.0 - luma(blur(uv, (fx == 6 ? 5.0 : 8.0) * px));
     float dodge = clamp(l / max(1.0 - inv, 0.02), 0.0, 1.0);
     if (fx == 6) {
@@ -202,21 +206,25 @@ void main() {
       tone = mix(tone, tone * 0.5, smoothstep(0.2, 0.6, edges(uv, 2.0 * px)));
       c = vec3(clamp(tone, 0.0, 1.0)) * vec3(0.98, 0.97, 0.95) + 0.03 * noise(frag * 0.9);
     }
-  } else if (fx == 8) { // noir
+  }
+  if (fx == 8) { // noir
     float v = smoothstep(0.12, 0.85, l);
     v = v * v * (3.0 - 2.0 * v);
     c = vec3(v) * (1.0 - 0.6 * smoothstep(0.3, 0.95, length(uv - 0.5) * 1.4));
     c += (hash(frag + fract(t) * 50.0) - 0.5) * 0.06;
-  } else if (fx == 9) { // outline: glowing edges on dark
+  }
+  if (fx == 9) { // outline: glowing edges on dark
     float e = smoothstep(0.1, 0.5, edges(uv, 1.2 * px));
     c = mix(base * 0.18, base * 0.6 + 0.6, e);
-  } else if (fx == 10) { // halftone
+  }
+  if (fx == 10) { // halftone
     float cell = 7.0 * px;
     vec3 ink = vec3(halftone(frag, 1.0 - c.r, cell, 0.26), halftone(frag, 1.0 - c.g, cell, 1.31),
                     halftone(frag, 1.0 - c.b, cell, 0.79));
     c = vec3(1.0) - ink * vec3(1.0, 1.0, 1.0) * 0.9;
     c = mix(c, c * vec3(0.98, 0.96, 0.9), 0.5);
-  } else if (fx == 11) { // pop art: 2x2 panels, bold palettes
+  }
+  if (fx == 11) { // pop art: 2x2 panels, bold palettes
     vec2 cell = floor(uv * 2.0);
     vec2 q = fract(uv * 2.0);
     float v = luma(tap(q));
@@ -225,14 +233,18 @@ void main() {
     vec3 b = hue(fract(idx * 0.25 + 0.4));
     c = v > 0.62 ? vec3(1.0, 0.95, 0.4) * 0.3 + b * 0.7 : v > 0.35 ? a : vec3(0.08, 0.05, 0.2) + a * 0.15;
     c *= 1.0 - halftone(frag, 0.15, 5.0 * px, 0.785) * 0.25 * step(v, 0.35);
-  } else if (fx == 12) { // duotone
+  }
+  if (fx == 12) { // duotone
     c = mix(uInk, uPaper, smoothstep(0.05, 0.95, l));
-  } else if (fx == 13) { // tritone: ink, a middle tone, paper
+  }
+  if (fx == 13) { // tritone: ink, a middle tone, paper
     vec3 mid = mix(uInk, uPaper, 0.5) * vec3(1.15, 0.75, 0.9);
     c = l < 0.5 ? mix(uInk, mid, l * 2.0) : mix(mid, uPaper, (l - 0.5) * 2.0);
-  } else if (fx == 14) { // posterize
+  }
+  if (fx == 14) { // posterize
     c = floor(c * 4.0 + 0.5) / 4.0;
-  } else if (fx == 15 || fx == 16) { // 8-bit / 16-bit
+  }
+  if (fx == 15 || fx == 16) { // 8-bit / 16-bit
     float cell = (fx == 15 ? 8.0 : 4.0) * px;
     vec2 q = (floor(frag / cell) + 0.5) * cell / uSize;
     vec3 s = tap(q);
@@ -242,7 +254,8 @@ void main() {
       float d = bayer4(floor(frag / cell)) - 0.5;
       c = floor(s * 8.0 + d * 0.9 + 0.5) / 8.0;
     }
-  } else if (fx == 17) { // mosaic: tiles with grout
+  }
+  if (fx == 17) { // mosaic: tiles with grout
     float cell = 14.0 * px;
     vec2 id = floor(frag / cell);
     vec2 f = fract(frag / cell);
@@ -250,34 +263,41 @@ void main() {
     c = tap((id + 0.5 + jitter) * cell / uSize) * (0.92 + 0.12 * hash(id + 7.0));
     float grout = step(0.08, f.x) * step(f.x, 0.92) * step(0.08, f.y) * step(f.y, 0.92);
     c = mix(vec3(0.85, 0.83, 0.78), c, grout);
-  } else if (fx == 18) { // ASCII art
+  }
+  if (fx == 18) { // ASCII art
     float cell = 9.0 * px;
     vec2 id = floor(frag / cell);
     vec2 f = fract(frag / cell);
     vec3 s = tap((id + 0.5) * cell / uSize);
     float level = floor(clamp(luma(s), 0.0, 0.999) * 6.0);
     c = mix(vec3(0.02, 0.03, 0.03), s * 1.25 + 0.1, clamp(glyph(level, f), 0.0, 1.0));
-  } else if (fx == 19) { // negative
+  }
+  if (fx == 19) { // negative
     c = 1.0 - c;
-  } else if (fx == 20) { // thermal vision
+  }
+  if (fx == 20) { // thermal vision
     float v = smoothstep(0.0, 1.0, l);
     c = v < 0.25 ? mix(vec3(0.0, 0.0, 0.25), vec3(0.3, 0.0, 0.6), v * 4.0)
       : v < 0.5 ? mix(vec3(0.3, 0.0, 0.6), vec3(0.95, 0.1, 0.2), (v - 0.25) * 4.0)
       : v < 0.75 ? mix(vec3(0.95, 0.1, 0.2), vec3(1.0, 0.75, 0.0), (v - 0.5) * 4.0)
       : mix(vec3(1.0, 0.75, 0.0), vec3(1.0, 1.0, 0.85), (v - 0.75) * 4.0);
-  } else if (fx == 21) { // emboss
+  }
+  if (fx == 21) { // emboss
     vec2 d = 1.5 * px / uSize;
     float e = luma(tap(uv - d)) - luma(tap(uv + d));
     c = vec3(0.5 + e * 2.2) * vec3(0.98, 0.97, 0.95);
-  } else if (fx == 22) { // blueprint: white lines on a blue grid
+  }
+  if (fx == 22) { // blueprint: white lines on a blue grid
     float e = smoothstep(0.12, 0.45, edges(uv, 1.2 * px));
     vec2 g = fract(frag / (m / 18.0));
     float grid = (step(g.x, 0.03) + step(g.y, 0.03)) * 0.25;
     c = vec3(0.07, 0.24, 0.55) + vec3(0.85, 0.92, 1.0) * clamp(e + grid, 0.0, 1.0) * 0.9;
-  } else if (fx == 23) { // dithering: ordered Bayer, 2-bit per channel
+  }
+  if (fx == 23) { // dithering: ordered Bayer, 2-bit per channel
     float d = bayer4(floor(frag / px)) - 0.5;
     c = floor(c * 3.0 + d + 0.5) / 3.0;
-  } else if (fx == 24) { // low poly: flat triangles
+  }
+  if (fx == 24) { // low poly: flat triangles
     float cell = 16.0 * px;
     vec2 g = frag / cell;
     vec2 id = floor(g);
@@ -287,7 +307,8 @@ void main() {
     c = tap(cen * cell / uSize);
     float shade = upper ? 1.04 : 0.95;
     c *= shade + (hash(id + (upper ? 0.0 : 5.0)) - 0.5) * 0.06;
-  } else if (fx == 25) { // crosshatch: denser ink in darker tones
+  }
+  if (fx == 25) { // crosshatch: denser ink in darker tones
     float ink = 0.0;
     float s1 = mod(frag.x + frag.y, 9.0 * px);
     float s2 = mod(frag.x - frag.y, 9.0 * px);

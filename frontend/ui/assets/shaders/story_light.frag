@@ -126,7 +126,8 @@ void main() {
 
   if (fx == 1) { // bloom
     c = screen(c, glow(uv, 22.0, 0.55) * 1.6 * k);
-  } else if (fx == 2) { // sparkle: big animated stars on highlights
+  }
+  if (fx == 2) { // sparkle: big animated stars on highlights
     float size = min(uSize.x, uSize.y) / 14.0;
     vec2 g = frag / size;
     vec2 id = floor(g);
@@ -135,12 +136,14 @@ void main() {
     float tw = pow(0.5 + 0.5 * sin(t * 2.5 + h * 30.0), 3.0);
     float on = step(0.55, h) * smoothstep(0.35, 0.8, luma(tap((id + 0.5) * size / uSize)) + 0.25);
     c += vec3(1.0, 0.96, 0.85) * glint(f, 0.4) * on * tw * k;
-  } else if (fx >= 3 && fx <= 6) { // glitter, golden, purple, iridescent
+  }
+  if (fx >= 3 && fx <= 6) { // glitter, golden, purple, iridescent
     vec3 tint = fx == 4 ? vec3(1.0, 0.8, 0.35) : fx == 5 ? vec3(0.75, 0.45, 1.0) : vec3(1.0);
     if (fx == 4) c = mix(c, c * vec3(1.08, 0.98, 0.82), 0.4 * k);
     if (fx == 5) c = mix(c, c * vec3(1.0, 0.9, 1.12), 0.4 * k);
     c += glitter(frag, l, tint, fx == 6, t) * k;
-  } else if (fx == 7 || fx == 8) { // starburst / LED starburst: rays from highlights
+  }
+  if (fx == 7 || fx == 8) { // starburst / LED starburst: rays from highlights
     vec3 rays = vec3(0.0);
     for (int d = 0; d < 4; d++) {
       float a = float(d) * PI / 4.0 + 0.3;
@@ -153,22 +156,26 @@ void main() {
     rays /= 14.0;
     if (fx == 8) rays *= hue(fract(atan(p.y, p.x) / (2.0 * PI) + t * 0.2)) * 1.6;
     c = screen(c, rays * 2.2 * k);
-  } else if (fx == 9) { // rayburst: beams from the centre
+  }
+  if (fx == 9) { // rayburst: beams from the centre
     float a = atan(p.y, p.x);
     float beams = pow(0.5 + 0.5 * sin(a * 14.0 + t * 0.6), 6.0) * smoothstep(0.0, 0.9, length(p));
     c = screen(c, vec3(1.0, 0.92, 0.7) * beams * 0.8 * k);
-  } else if (fx == 10) { // prism light: a rainbow band sweeping
+  }
+  if (fx == 10) { // prism light: a rainbow band sweeping
     float band = uv.x * 0.8 + uv.y * 0.5 - 0.3 - 0.25 * sin(t * 0.4);
     vec3 rainbow = hue(fract(band * 2.5)) * smoothstep(0.35, 0.0, abs(band - 0.2));
     c = screen(c, rainbow * 0.5 * k);
-  } else if (fx == 11) { // light streak: anamorphic horizontal smear of highlights
+  }
+  if (fx == 11) { // light streak: anamorphic horizontal smear of highlights
     vec3 s = vec3(0.0);
     for (int i = -12; i <= 12; i++) {
       float f = float(i);
       s += bright(uv + vec2(f * 10.0 / uSize.x, 0.0), 0.7) * (1.0 - abs(f) / 13.0);
     }
     c = screen(c, s / 4.0 * vec3(0.7, 0.85, 1.0) * k);
-  } else if (fx == 12) { // lens flare from a moving light
+  }
+  if (fx == 12) { // lens flare from a moving light
     vec2 light = vec2(0.25 + 0.08 * sin(t * 0.3), 0.18) - 0.5;
     light.x *= aspect;
     vec2 axis = -light;
@@ -181,7 +188,8 @@ void main() {
     }
     flare += vec3(1.0, 0.85, 0.6) * 0.15 * pow(max(0.0, 1.0 - abs(p.y - light.y) * 40.0), 2.0);
     c = screen(c, flare * k);
-  } else if (fx == 13) { // bokeh: soft discs of light
+  }
+  if (fx == 13) { // bokeh: soft discs of light
     vec3 b = vec3(0.0);
     for (int layer = 0; layer < 2; layer++) {
       float size = min(uSize.x, uSize.y) / (layer == 0 ? 5.0 : 9.0);
@@ -194,7 +202,8 @@ void main() {
       b += col * disc * step(0.55, h) * (0.4 + 0.3 * sin(t + h * 20.0));
     }
     c = screen(mix(c, c * 0.85, k), b * 0.6 * k);
-  } else if (fx == 14 || fx == 21) { // neon glow / aura: glowing outlines
+  }
+  if (fx == 14 || fx == 21) { // neon glow / aura: glowing outlines
     float e = 0.0;
     for (int i = 0; i < 6; i++) {
       float a = float(i) * 1.0472;
@@ -204,23 +213,27 @@ void main() {
     vec3 col = fx == 14 ? hue(fract(uv.y * 0.6 + t * 0.15)) : mix(vec3(1.0, 0.85, 0.5), vec3(0.75, 0.5, 1.0), 0.5 + 0.5 * sin(t));
     if (fx == 14) c = mix(c, c * 0.6, k);
     c = screen(c, col * e * (fx == 14 ? 1.1 : 0.7) * k);
-  } else if (fx == 15) { // neon frame
+  }
+  if (fx == 15) { // neon frame
     vec2 d = min(uv, 1.0 - uv) * vec2(aspect, 1.0);
     float edge = min(d.x, d.y);
     float line = smoothstep(0.012, 0.0, abs(edge - 0.04));
     float halo = smoothstep(0.08, 0.0, abs(edge - 0.04)) * 0.5;
     vec3 col = hue(fract(t * 0.12 + (uv.x + uv.y) * 0.5));
     c = screen(c, col * (line * 1.5 + halo) * k);
-  } else if (fx == 16) { // RGB lighting: coloured lights from each side
+  }
+  if (fx == 16) { // RGB lighting: coloured lights from each side
     vec3 left = vec3(1.0, 0.15, 0.55) * smoothstep(0.8, 0.0, uv.x);
     vec3 right = vec3(0.1, 0.5, 1.0) * smoothstep(0.2, 1.0, uv.x);
     vec3 lit = c * (0.55 + (left + right) * 0.9 * (0.85 + 0.15 * sin(t * 2.0)));
     c = mix(c, lit, k);
-  } else if (fx == 17) { // spotlight
+  }
+  if (fx == 17) { // spotlight
     float d = length(p - vec2(0.0, -0.05));
     float spot = smoothstep(0.42, 0.12, d);
     c = mix(c, c * (0.25 + spot * 1.15), k);
-  } else if (fx == 18) { // god rays from the top
+  }
+  if (fx == 18) { // god rays from the top
     vec2 sun = vec2(0.5 + 0.2 * sin(t * 0.2), -0.1);
     vec3 s = vec3(0.0);
     for (int i = 0; i < 20; i++) {
@@ -229,7 +242,8 @@ void main() {
     }
     float shafts = 0.6 + 0.4 * noise(vec2(atan(uv.x - sun.x, uv.y - sun.y) * 12.0, t * 0.2));
     c = screen(c, (s / 10.0 + vec3(1.0, 0.92, 0.75) * 0.08 * smoothstep(1.0, 0.0, uv.y)) * shafts * k);
-  } else if (fx == 19) { // palm shade: swaying leaf shadows
+  }
+  if (fx == 19) { // palm shade: swaying leaf shadows
     // Leaflets: thin stripes along curving fronds, in dappled patches.
     vec2 q = mat2(0.82, -0.57, 0.57, 0.82) * (uv * vec2(aspect, 1.0)) + vec2(sin(t * 0.5) * 0.02, 0.0);
     float bend = fbm(q * 2.0 + t * 0.05) * 3.0;
@@ -238,12 +252,14 @@ void main() {
     float leaf = stripes * fronds;
     c = mix(c, c * mix(vec3(1.0), vec3(0.45, 0.42, 0.5), clamp(leaf, 0.0, 1.0)), k);
     c = mix(c, c * vec3(1.06, 1.0, 0.9), 0.4 * k);
-  } else if (fx == 20) { // cyberpunk: pink / teal split light
+  }
+  if (fx == 20) { // cyberpunk: pink / teal split light
     float lc = luma(c);
     vec3 cyber = mix(vec3(0.05, 0.75, 0.95) * lc * 1.3, vec3(1.0, 0.2, 0.75) * (lc * 1.2 + 0.1), smoothstep(0.3, 0.75, lc));
     cyber = screen(cyber, glow(uv, 14.0, 0.6) * vec3(1.0, 0.3, 0.8));
     c = mix(c, cyber, 0.85 * k);
-  } else if (fx == 22) { // holographic sheen
+  }
+  if (fx == 22) { // holographic sheen
     float sheen = fract(uv.x * 1.2 + uv.y * 0.8 + l * 0.6 + t * 0.15);
     vec3 holo = hue(sheen) * (0.35 + 0.65 * smoothstep(0.2, 0.9, l));
     c = mix(c, screen(c * 0.85, holo * 0.65), k);

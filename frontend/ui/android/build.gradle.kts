@@ -15,6 +15,23 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// Plugins built against an old Android SDK (geocoding_android uses 33) fail
+// AGP 9's AAR metadata check: their AndroidX dependencies need 34+. Raise
+// any library below Flutter's compileSdk (36) to it. This hook is set up
+// before the plugins are configured, so it runs ahead of AGP's own checks.
+subprojects {
+    val raiseCompileSdk: Project.() -> Unit = {
+        if (plugins.hasPlugin("com.android.library")) {
+            extensions.findByName("android")?.withGroovyBuilder {
+                val sdk = getProperty("compileSdk") as Int?
+                if (sdk == null || sdk < 36) setProperty("compileSdk", 36)
+            }
+        }
+    }
+    if (name != "app") {
+        if (state.executed) raiseCompileSdk() else afterEvaluate { raiseCompileSdk() }
+    }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }
