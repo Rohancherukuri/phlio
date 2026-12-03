@@ -1,7 +1,9 @@
 // Build your Phlio avatar in 3D. Pick a base body (female or male, the HD
 // avatars of avatar_hd.dart: semi-realistic MPFB/MakeHuman characters
 // rendered on the GPU with flutter_scene), then hair, eyes, brows, clothes
-// and a hat, each with its colours. Drag to turn the figure, pinch to zoom;
+// and a hat, each with its colours; makeup and earrings on the female base,
+// facial hair on the male one. Emote chips under the figure play its body
+// animations (wave, dance, bow…). Drag to turn the figure, pinch to zoom;
 // the camera moves to the part you're editing. Option tiles are pre-rendered
 // thumbnails, so the grid costs nothing to draw; undo / redo and shuffle.
 // Save stores the look on your account (plus the first-generation keys the
@@ -29,11 +31,12 @@ class AvatarBuilderScreen extends ConsumerStatefulWidget {
 }
 
 class _Tab {
-  const _Tab(this.label, {this.option, this.colors = const [], this.framing = AvatarFraming.head});
+  const _Tab(this.label, {this.option, this.colors = const [], this.framing = AvatarFraming.head, this.only});
   final String label;
   final String? option; // config key
   final List<(String, String, List<Color>)> colors; // (key, label, palette)
   final AvatarFraming framing; // where the camera goes
+  final String? only; // the one base this tab is for
 }
 
 const _tabs = [
@@ -45,8 +48,27 @@ const _tabs = [
   _Tab('Bottoms', option: 'hd_bottom', framing: AvatarFraming.full, colors: [('hd_bottom_color', 'Colour', hdClothColors)]),
   _Tab('Shoes', option: 'hd_shoes', framing: AvatarFraming.full, colors: [('hd_shoe_color', 'Colour', hdClothColors)]),
   _Tab('Hats', option: 'hd_hat', colors: [('hd_hat_color', 'Colour', hdClothColors)]),
+  _Tab('Makeup', option: 'hd_makeup', colors: [('hd_lip_color', 'Lip colour', hdLipColors)], only: 'female'),
+  _Tab('Earrings', option: 'hd_earrings', colors: [('hd_metal_color', 'Metal', hdMetalColors)], only: 'female'),
+  _Tab('Facial hair', option: 'hd_facial', colors: [('hd_hair_color', 'Colour', avatarHairColors)], only: 'male'),
   _Tab('Backdrop', option: 'background', framing: AvatarFraming.full),
 ];
+
+/// The tabs for [base] (some items exist on one base only).
+List<_Tab> _tabsFor(String base) => [for (final t in _tabs) if (t.only == null || t.only == base) t];
+
+const _emoteIcons = <String, IconData>{
+  'wave': Icons.waving_hand_rounded,
+  'clap': Icons.sign_language_rounded,
+  'cheer': Icons.celebration_rounded,
+  'thumbs_up': Icons.thumb_up_alt_rounded,
+  'shrug': Icons.sentiment_neutral_rounded,
+  'dance': Icons.music_note_rounded,
+  'bow': Icons.self_improvement_rounded,
+  'salute': Icons.front_hand_rounded,
+  'heart_hands': Icons.favorite_rounded,
+  'laugh': Icons.sentiment_very_satisfied_rounded,
+};
 
 String _label(String option, String v) {
   if (option.startsWith('hd_')) return hdLabel(option, v);
@@ -63,6 +85,7 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
   String? _savedKey;
   int tab = 0;
   AvatarPose pose = AvatarPose.idle;
+  AvatarEmote? _emote; // the last emote chip tapped (HD)
   bool saving = false;
 
   AvatarConfig? get cfg => _history.isEmpty ? null : _history[_at];
@@ -120,11 +143,14 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
     var next = cfg!;
     T pick<T>(List<T> l) => l[r.nextInt(l.length)];
     // Same base; everything else at random (hats now and then).
-    for (final e in hdOptions.entries) {
-      if (e.key == 'hd_base') continue;
-      final values = e.value.where((v) => v != 'none').toList();
-      final v = e.key == 'hd_hat' && r.nextDouble() < .75 ? 'none' : pick(values);
-      next = hdWithOption(next, e.key, v);
+    final base = next.s('hd_base');
+    const sometimes = {'hd_hat': .75, 'hd_makeup': .4, 'hd_earrings': .5, 'hd_facial': .45}; // chance of none
+    for (final key in hdOptions.keys) {
+      if (key == 'hd_base') continue;
+      final values = hdOptionsFor(base, key).where((v) => v != 'none').toList();
+      if (values.isEmpty) continue;
+      final v = r.nextDouble() < (sometimes[key] ?? 0) ? 'none' : pick(values);
+      next = hdWithOption(next, key, v);
     }
     next = next
         .copyWith('hd_skin', hexOf(pick(hdSkinTones)))
@@ -178,7 +204,8 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
   @override
   Widget build(BuildContext context) {
     final c = cfg;
-    final t = _tabs[tab];
+    final tabs = _tabsFor(c?.s('hd_base') ?? 'female');
+    final t = tabs[tab.clamp(0, tabs.length - 1).toInt()];
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) {
@@ -199,7 +226,7 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
                       child: _stage(c, t),
                     ),
                   ),
-                  Expanded(flex: 10, child: _panel(c, t)),
+                  Expanded(flex: 10, child: _panel(c, t, tabs)),
                 ]),
         ),
       ),
@@ -245,7 +272,7 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
       child: Stack(fit: StackFit.expand, children: [
-        AvatarStageView(config: c, framing: t.framing, pose: pose, prefetch: t.option),
+        AvatarStageView(config: c, framing: t.framing, pose: pose, prefetch: t.option, emote: _emote),
         Positioned(
           left: 16,
           top: 14,
@@ -259,7 +286,32 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
           top: 8,
           child: _RoundButton(icon: Icons.shuffle_rounded, label: 'Shuffle', light: light, onTap: _shuffle),
         ),
-        // Poses need a rigged figure; the HD avatars stand in one pose.
+        // HD avatars play their body animations; the kit has its poses.
+        if (isHd(c))
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 12,
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              itemCount: hdEmotes.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (_, i) {
+                final e = hdEmotes[i];
+                return _EmoteChip(
+                  icon: _emoteIcons[e] ?? Icons.play_arrow_rounded,
+                  label: hdLabel('emote', e),
+                  light: light,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _emote = AvatarEmote(e));
+                  },
+                );
+              },
+            ),
+          ),
         if (!isHd(c))
         Positioned(
           left: 10,
@@ -300,7 +352,7 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
     return wall != null && wall.computeLuminance() > .4;
   }
 
-  Widget _panel(AvatarConfig c, _Tab t) => DecoratedBox(
+  Widget _panel(AvatarConfig c, _Tab t, List<_Tab> tabs) => DecoratedBox(
         decoration: const BoxDecoration(
           color: PhlioColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -311,10 +363,10 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-              itemCount: _tabs.length,
+              itemCount: tabs.length,
               itemBuilder: (_, i) => _TabLabel(
-                label: _tabs[i].label,
-                selected: i == tab,
+                label: tabs[i].label,
+                selected: tabs[i] == t,
                 onTap: () {
                   HapticFeedback.selectionClick();
                   setState(() => tab = i);
@@ -329,7 +381,12 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
 
   Widget _options(AvatarConfig c, _Tab t) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final options = t.option == null ? const <String>[] : (avatarOptions[t.option] ?? const <String>[]);
+    final option = t.option;
+    final options = option == null
+        ? const <String>[]
+        : option.startsWith('hd_')
+            ? hdOptionsFor(c.s('hd_base'), option)
+            : (avatarOptions[option] ?? const <String>[]);
     return CustomScrollView(slivers: [
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -600,6 +657,41 @@ class _RoundButton extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Plays one HD emote; lights up while pressed.
+class _EmoteChip extends StatelessWidget {
+  const _EmoteChip({required this.icon, required this.label, required this.light, required this.onTap});
+  final IconData icon;
+  final String label;
+  final bool light;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = light ? Colors.white.withValues(alpha: .7) : PhlioColors.surface.withValues(alpha: .85);
+    final fg = light ? const Color(0xFF111925) : PhlioColors.textSecondary;
+    return Semantics(
+      button: true,
+      label: 'Play $label',
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 15, color: fg),
+              const SizedBox(width: 5),
+              Text(label, style: TextStyle(color: fg, fontSize: 12.5, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _PoseChip extends StatelessWidget {

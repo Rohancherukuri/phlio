@@ -12,7 +12,9 @@ Writes frontend/ui/assets/avatar_hd/<sex>/:
   top_<id>.glb         bottom_<id>.glb shoes_<id>.glb  hat_<id>.glb
   manifest.json        which chunks each garment hides, default colours
 
-Everything is baked in the relaxed pose (static meshes). Textures are
+Every part is skinned to the base's game_engine rig in its rest pose; rig.glb
+carries the skeleton and the emotes (emotes.py), and the app drives every
+part's joints from it. Textures are
 normalised so the app tints them with one colour: skin keeps its detail,
 hair, brows and clothes are greyscale (shirts with a printed logo use their
 fold map instead of the print).
@@ -59,6 +61,42 @@ EYES = ['brown', 'brownlight', 'blue', 'bluegreen', 'deepblue', 'green', 'grey',
 
 PAIRS = {'female': 'Phlio_F', 'male': 'Phlio_M'}
 
+# Phlio's own garments (garments_new.py): kind -> item -> (builder, options,
+# fabric, default colour). Trendy cuts the MakeHuman pack doesn't have.
+CUSTOM = {
+    'bottom': {
+        'cargo': ('pants', dict(fit='wide', flare=0.045, pockets=True), 'twill', '#5B5F45'),
+        'wide_trousers': ('pants', dict(fit='wide', flare=0.065, ease=0.014, stiff=40), 'pleat', '#C8B9A0'),
+        'joggers': ('pants', dict(fit='tapered', flare=0.03, cuff=True, length=0), 'fleece', '#2B2D33'),
+        'baggy_jeans': ('pants', dict(fit='relaxed', flare=0.042, stiff=35), 'denim', '#7895B5'),
+        'pleated_skirt': ('mini_skirt', {}, 'pleat', '#2A2F45'),
+    },
+    'top': {
+        'hoodie': ('top', dict(sleeve='long', ease=0.045, hem=0.50, hood=True, kangaroo=True, boxy=0.6, sleeve_ease=0.028),
+                   'fleece', '#B9B3A9'),
+        'oversized_tee': ('top', dict(sleeve='short', ease=0.04, hem=0.52, cuff=False, hem_band=False, boxy=0.7,
+                                      sleeve_ease=0.03), 'jersey', '#F2F0EA'),
+        'bomber': ('top', dict(sleeve='long', ease=0.04, hem=0.53, zip_front=True, boxy=0.4, sleeve_ease=0.025),
+                   'nylon', '#2F3A2E'),
+        'denim_jacket': ('top', dict(sleeve='long', ease=0.03, hem=0.52, buttons=True, chest_pockets=True, boxy=0.3,
+                                     sleeve_ease=0.028),
+                         'denim', '#5F7FA6'),
+        'slip_dress': ('slip_dress', {}, 'satin', '#C9A79A'),
+    },
+    'shoes': {
+        'chunky_sneakers': ('sneakers', dict(sole=0.04), 'jersey', '#F2F0EA'),
+        'court_sneakers': ('sneakers', dict(sole=0.022, ease=0.009), 'satin', '#FFFFFF'),
+    },
+}
+MAKEUP = ['natural', 'glam', 'bold_lip', 'smoky']
+FACIAL_HAIR = ['stubble', 'short_beard', 'full_beard', 'moustache', 'goatee']
+EARRINGS = ['studs', 'hoops', 'drops']
+# Only on one base (the app hides the other base's).
+FEMALE_ONLY = ['top:slip_dress', 'top:blouse', 'top:crop_top', 'bottom:pleated_skirt', 'bottom:skirt',
+               'bottom:leggings'] + [f'makeup:{m}' for m in MAKEUP] + [f'earrings:{e}' for e in EARRINGS]
+MALE_ONLY = [f'facial:{f}' for f in FACIAL_HAIR]
+DRESSES = ['top:slip_dress']  # a dress fills the bottoms slot too
+
 
 # ------------------------------------------------------------------ helpers
 
@@ -91,16 +129,47 @@ def ensure_base(sex):
     return h
 
 
-def bake(obj, name):
-    """A static copy of obj as evaluated now (pose and modifiers applied)."""
+def rig_of(sex_or_h):
+    h = sex_or_h if not isinstance(sex_or_h, str) else human(sex_or_h)
+    return bpy.data.objects[h.name + '_rig']
+
+
+def bake(obj, name, head_only=False):
+    """A skinned copy of obj in the rest pose: shape keys, fitting and
+    subdivision applied, the armature and masks not (the app animates and
+    hides). Eyes, brows and lashes ride the head bone."""
+    sex = 'male' if obj.name.startswith(PAIRS['male']) else 'female'
+    rig = rig_of(sex)
+    rig.data.pose_position = 'REST'
+    saved = [(m, m.show_viewport) for m in obj.modifiers]
+    for m, _ in saved:
+        if m.type in ('ARMATURE', 'MASK'):
+            m.show_viewport = False
     dg = bpy.context.evaluated_depsgraph_get()
     dg.update()
-    ev = obj.evaluated_get(dg)
-    me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
+    me = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    for m, v in saved:
+        m.show_viewport = v
     me.name = name
     o = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(o)
     o.matrix_world = obj.matrix_world.copy()
+    bones = {b.name for b in rig.data.bones}
+    weighted = any(g.name in bones for g in o.vertex_groups)
+    if head_only or not weighted:
+        for g in list(o.vertex_groups):
+            o.vertex_groups.remove(g)
+        g = o.vertex_groups.new(name='head')
+        g.add(list(range(len(o.data.vertices))), 1.0, 'REPLACE')
+    else:
+        for g in list(o.vertex_groups):
+            if g.name not in bones:
+                o.vertex_groups.remove(g)
+    mw = o.matrix_world.copy()
+    o.parent = rig
+    o.matrix_world = mw
+    a = o.modifiers.new('Armature', 'ARMATURE')
+    a.object = rig
     return o
 
 
@@ -196,26 +265,160 @@ def skin_tex(path, out, size=2048, level=0.86):
     return save(o, out), mean / level
 
 
-def material(name, image_path, alpha=False, rough=0.8, double=False):
+def material(name, image_path, alpha=False, rough=0.8, double=False, metal=0.0, blend=False, color=None):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
     b = nt.nodes['Principled BSDF']
     b.inputs['Roughness'].default_value = rough
-    b.inputs['Metallic'].default_value = 0.0
+    b.inputs['Metallic'].default_value = metal
+    if color is not None:
+        b.inputs['Base Color'].default_value = (*color, 1)
     if image_path:
         t = nt.nodes.new('ShaderNodeTexImage')
         t.image = bpy.data.images.load(image_path, check_existing=True)
         nt.links.new(t.outputs['Color'], b.inputs['Base Color'])
-        if alpha:
+        if blend:
+            # Alpha straight in exports as alphaMode BLEND (soft decals).
+            nt.links.new(t.outputs['Alpha'], b.inputs['Alpha'])
+        elif alpha:
             # Alpha through "greater than" exports as alphaMode MASK.
             g = nt.nodes.new('ShaderNodeMath')
             g.operation = 'GREATER_THAN'
             g.inputs[1].default_value = 0.5
             nt.links.new(t.outputs['Alpha'], g.inputs[0])
             nt.links.new(g.outputs[0], b.inputs['Alpha'])
-    m.use_backface_culling = not (alpha or double)
+    m.use_backface_culling = not (alpha or double or blend)
     return m
+
+
+# ------------------------------------------------------------------ Phlio's own garments and face items
+
+def _garments_module():
+    g = {'__name__': 'phlio_garments'}
+    exec(open(os.path.join(HERE, 'garments_new.py')).read(), g)
+    return g
+
+
+def _rig_up(o, rig, head_only=False):
+    """Parent to the rig with an armature modifier (weights already on o)."""
+    if head_only:
+        for g in list(o.vertex_groups):
+            o.vertex_groups.remove(g)
+        g = o.vertex_groups.new(name='head')
+        g.add(list(range(len(o.data.vertices))), 1.0, 'REPLACE')
+    mw = o.matrix_world.copy()
+    o.parent = rig
+    o.matrix_world = mw
+    a = o.modifiers.new('Armature', 'ARMATURE')
+    a.object = rig
+    return o
+
+
+def _join(objs, name):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    objs[0].name = name
+    return objs[0]
+
+
+def custom(sex, only=None):
+    """Phlio's own trendy garments (garments_new.py) on this base."""
+    h = ensure_base(sex)
+    rig = rig_of(sex)
+    G = _garments_module()
+    man = load_manifest(sex)
+    tmp = os.path.join(TMP, sex)
+    bones = {b.name for b in rig.data.bones}
+    done = []
+    seed = 3
+    for kind, items in CUSTOM.items():
+        for item, (fn, kw, fab, color) in items.items():
+            key = f'{kind}:{item}'
+            if only and item not in only:
+                continue
+            if (key in FEMALE_ONLY and sex != 'female') or (key in MALE_ONLY and sex != 'male'):
+                continue
+            seed += 1
+            B = G['Body'](h, rig)
+            res = G[fn](B, f'{kind}_{item}', **kw)
+            o, soles, ids = (res if fn == 'sneakers' else (res[0], [], res[1]))
+            tex = G['fabric_image'](fab, os.path.join(tmp, f'{kind}_{item}.jpg'), 512, seed)
+            G['decimate'](o, 9000)  # light enough for phones
+            G['cube_uv'](o, 0.16)
+            slot = {'top': 'cloth', 'bottom': 'pants', 'shoes': 'shoe'}[kind]
+            set_material(o, material(slot, tex, rough={'satin': 0.35, 'nylon': 0.45}.get(fab, 0.85),
+                                     double=fn in ('mini_skirt', 'slip_dress')))
+            if soles:
+                sole_m = material('sole', None, rough=0.7, color=(0.93, 0.92, 0.89))
+                for s in soles:
+                    G['cube_uv'](s, 0.1)
+                    set_material(s, sole_m)
+                o = _join([o] + soles, f'{kind}_{item}')
+            ids = G['covered_ids'](B, o)
+            G['transfer_weights'](o, B, bones)
+            _rig_up(o, rig)
+            G['hide_on_body'](h, key, ids, B.co)
+            man['colors'][key] = color
+            man['sizes'][f'{kind}_{item}'] = export([o], os.path.join(OUT, sex, f'{kind}_{item}.glb'))
+            remove(o)
+            B.free()
+            done.append(key)
+    man['female_only'], man['male_only'], man['dresses'] = FEMALE_ONLY, MALE_ONLY, DRESSES
+    write_manifest(sex, man)
+    return done
+
+
+def face_items(sex):
+    """Makeup looks and earrings (female), facial hair (male)."""
+    h = ensure_base(sex)
+    rig = rig_of(sex)
+    G = _garments_module()
+    man = load_manifest(sex)
+    tmp = os.path.join(TMP, sex)
+    B = G['Body'](h, rig)
+    F = G['Face'](B, bpy.data.objects[f'{h.name}.high-poly'], bpy.data.objects[f'{h.name}.eyelashes02'])
+    done = []
+    groups = []
+    if sex == 'female':
+        for preset in MAKEUP:
+            groups.append((f'makeup_{preset}', G['makeup'](B, F, preset, tmp)))
+    else:
+        for kind in FACIAL_HAIR:
+            groups.append((f'facial_{kind}', G['facial_hair'](B, F, kind, tmp)))
+    for name, parts in groups:
+        objs = []
+        for o, slot, img, mode in parts:
+            if slot == 'liner':
+                m = material('liner', None, rough=0.4, color=(0.02, 0.015, 0.015))
+            else:
+                m = material(slot, img, alpha=mode == 'mask', blend=mode == 'blend', rough=0.45 if slot == 'lipstick' else 0.7)
+            set_material(o, m)
+            _rig_up(o, rig, head_only=True)
+            objs.append(o)
+        if objs:
+            man['sizes'][name] = export(objs, os.path.join(OUT, sex, f'{name}.glb'))
+        for o in objs:
+            remove(o)
+        done.append(name)
+    if sex == 'female':
+        for kind in EARRINGS:
+            parts = G['earrings'](B, F, kind)
+            if not parts:
+                continue
+            o = _join(parts, f'earrings_{kind}')
+            set_material(o, material('metal', None, rough=0.22, metal=1.0, color=(0.95, 0.78, 0.42)))
+            _rig_up(o, rig, head_only=True)
+            man['sizes'][f'earrings_{kind}'] = export([o], os.path.join(OUT, sex, f'earrings_{kind}.glb'))
+            remove(o)
+            done.append(f'earrings_{kind}')
+    B.free()
+    write_manifest(sex, man)
+    return done
 
 
 def set_material(obj, m):
@@ -229,13 +432,55 @@ def export(objs, path):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
         o.select_set(True)
+    rig = objs[0].parent if objs[0].parent and objs[0].parent.type == 'ARMATURE' else None
+    if rig is not None:
+        rig.data.pose_position = 'REST'
+        rig.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLB', export_yup=True,
-                              export_apply=False, export_animations=False, export_skins=False, export_morph=False,
-                              export_cameras=False, export_lights=False, export_image_format='AUTO',
-                              export_texcoords=True, export_normals=True, export_tangents=False)
+                              export_apply=False, export_animations=False, export_skins=rig is not None,
+                              export_morph=False, export_cameras=False, export_lights=False,
+                              export_image_format='AUTO', export_texcoords=True, export_normals=True,
+                              export_tangents=False)
     return os.path.getsize(path)
+
+
+def export_rig(sex):
+    """rig.glb: the skeleton and every emote (see emotes.py)."""
+    rig = rig_of(sex)
+    g = {'__name__': 'phlio_emotes'}
+    exec(open(os.path.join(HERE, 'emotes.py')).read(), g)
+    made = g['build_actions'](rig)
+    rig.data.pose_position = 'POSE'
+    # Only this rig's clips go in its file.
+    own = [a for a in bpy.data.actions if a.name.startswith(rig.name + '|')]
+    for a in bpy.data.actions:
+        a.use_fake_user = a in own
+    if rig.animation_data is None:
+        rig.animation_data_create()
+    for t in list(rig.animation_data.nla_tracks):
+        rig.animation_data.nla_tracks.remove(t)
+    for a in own:
+        tr = rig.animation_data.nla_tracks.new()
+        tr.name = a.name.split('|', 1)[1]
+        tr.strips.new(tr.name, int(a.frame_range[0]), a)
+        tr.mute = True
+    bpy.ops.object.select_all(action='DESELECT')
+    rig.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    path = os.path.join(OUT, sex, 'rig.glb')
+    bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLB', export_yup=True,
+                              export_apply=False, export_animations=True, export_animation_mode='NLA_TRACKS',
+                              export_skins=True, export_morph=False, export_cameras=False, export_lights=False,
+                              export_force_sampling=True, export_optimize_animation_size=True)
+    for t in list(rig.animation_data.nla_tracks):
+        rig.animation_data.nla_tracks.remove(t)
+    man = load_manifest(sex)
+    man['emotes'] = {n: round((f - 1) / g['FPS'], 3) for n, f in made}
+    man['sizes']['rig'] = os.path.getsize(path)
+    write_manifest(sex, man)
+    return {'rig': man['emotes'], 'size': man['sizes']['rig']}
 
 
 def purge():
@@ -324,11 +569,19 @@ def garments(sex, only=('top', 'bottom', 'shoes', 'hat')):
     man = load_manifest(sex)
     tmp = os.path.join(TMP, sex)
     done = []
+    # A re-run replaces this stage's hide groups (not the custom garments').
+    mine = {f'Hide.{k}:{i}' for k, t in (('top', TOPS), ('bottom', BOTTOMS), ('shoes', SHOES), ('hat', HATS))
+            if k in only for i in t}
+    for g in list(h.vertex_groups):
+        if g.name in mine or g.name.startswith('Delete.'):
+            h.vertex_groups.remove(g)
     by_suit = {}
     for kind, table in (('top', TOPS), ('bottom', BOTTOMS)):
         if kind not in only:
             continue
         for item, (suit, mode) in table.items():
+            if f'{kind}:{item}' in FEMALE_ONLY and sex != 'female':
+                continue  # the app shows it on the female base only
             by_suit.setdefault(suit, []).append((kind, item, mode))
     for suit, wants in by_suit.items():
         for kind, item, mode in wants:
@@ -438,7 +691,7 @@ def body(sex):
         man['chunks'][name] = sorted(s)
     remove(full)
     lash_src = bpy.data.objects.get(f'{h.name}.eyelashes02')
-    lashes = bake(lash_src, 'lashes')
+    lashes = bake(lash_src, 'lashes', head_only=True)
     ltex, _ = grey_tex(src_image(lash_src), os.path.join(tmp, 'lashes.png'), 512, alpha=True, level=0.5)
     set_material(lashes, material('lash', ltex, alpha=True, rough=0.7))
     objs.append(lashes)
@@ -478,7 +731,7 @@ def brows(sex):
     tmp = os.path.join(TMP, sex)
     for item, src in BROWS.items():
         obj = add_asset(h, asset(f'{src}.mhclo', 'eyebrows'), 'Eyebrows')
-        baked = bake(obj, f'brows_{item}')
+        baked = bake(obj, f'brows_{item}', head_only=True)
         tex, mean = grey_tex(src_image(obj), os.path.join(tmp, f'brows_{item}.png'), 512, alpha=True, level=0.7)
         remove(obj)
         set_material(baked, material('brow', tex, alpha=True, rough=0.7))
@@ -494,7 +747,7 @@ def eyes(sex):
     src = bpy.data.objects.get(f'{h.name}.high-poly')
     folder = os.path.dirname(asset('brown.mhmat', 'eyes/materials'))
     for c in EYES:
-        baked = bake(src, f'eyes_{c}')
+        baked = bake(src, f'eyes_{c}', head_only=True)
         # The outer cornea shell maps to the transparent part of the sheet.
         a = pixels(os.path.join(folder, f'{c}_eye.png'), 512)
         tex = save(a, os.path.join(TMP, sex, f'eyes_{c}.png'))
@@ -515,6 +768,12 @@ def run(stage, sex):
         return {'garments': garments(sex, globals().get('PHLIO_ONLY', ('top', 'bottom', 'shoes', 'hat')))}
     if stage == 'body':
         return body(sex)
+    if stage == 'rig':
+        return export_rig(sex)
+    if stage == 'custom':
+        return {'custom': custom(sex, globals().get('PHLIO_ONLY_ITEMS'))}
+    if stage == 'face':
+        return {'face': face_items(sex)}
     if stage == 'hair':
         return {'hair': hair(sex)}
     if stage == 'brows':

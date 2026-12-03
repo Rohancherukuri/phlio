@@ -73,17 +73,26 @@ class AvatarConfig(BaseModel):
     hd_eyes: Literal["brownlight", "brown", "green", "bluegreen", "blue", "lightblue", "deepblue",
                      "grey", "ice"] = "brownlight"
     hd_brows: Literal["b01", "b02", "b03", "b04", "b05", "b06", "b07", "b08", "b09", "b10", "b11", "b12"] = "b10"
-    hd_top: Literal["fitted_tee", "tee", "crew_tee", "long_sleeve", "tank", "crop_top", "blouse", "pinstripe",
-                    "layered", "suit_jacket"] = "fitted_tee"
-    hd_bottom: Literal["jeans", "shorts", "skirt", "leggings", "trousers", "overalls"] = "jeans"
-    hd_shoes: Literal["trainers", "oxford", "loafers", "derby"] = "trainers"
+    hd_top: Literal["oversized_tee", "hoodie", "bomber", "denim_jacket", "slip_dress", "fitted_tee", "tee",
+                    "crew_tee", "long_sleeve", "tank", "crop_top", "blouse", "pinstripe", "layered",
+                    "suit_jacket"] = "fitted_tee"
+    hd_bottom: Literal["baggy_jeans", "wide_trousers", "cargo", "joggers", "pleated_skirt", "jeans", "shorts",
+                       "skirt", "leggings", "trousers", "overalls"] = "jeans"
+    hd_shoes: Literal["chunky_sneakers", "court_sneakers", "trainers", "oxford", "loafers", "derby"] = "trainers"
     hd_hat: Literal["none", "fedora", "trilby"] = "none"
+    # Female-base only (makeup, earrings) and male-base only (facial hair);
+    # the app ignores them on the other base.
+    hd_makeup: Literal["none", "natural", "glam", "bold_lip", "smoky"] = "none"
+    hd_earrings: Literal["none", "studs", "hoops", "drops"] = "none"
+    hd_facial: Literal["none", "stubble", "short_beard", "full_beard", "moustache", "goatee"] = "none"
     hd_skin: str = Field(default="#EECBB4", pattern=HEX)
     hd_hair_color: str = Field(default="#2A1A12", pattern=HEX)
     hd_top_color: str = Field(default="#E7DFD1", pattern=HEX)
     hd_bottom_color: str = Field(default="#597896", pattern=HEX)
     hd_shoe_color: str = Field(default="#9A968E", pattern=HEX)
     hd_hat_color: str = Field(default="#928A89", pattern=HEX)
+    hd_lip_color: str = Field(default="#B4505A", pattern=HEX)
+    hd_metal_color: str = Field(default="#D8B46A", pattern=HEX)
 
 
 def _now() -> str:

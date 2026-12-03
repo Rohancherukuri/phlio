@@ -12,6 +12,11 @@
 //     ground-truth AO, a flat plinth. Adaptive quality holds the frame rate:
 //     the engine lowers render scale before frames drop below the target.
 //
+// HD avatars (avatar_hd.dart) are skinned instead: each base has a rig.glb
+// with the skeleton and its animations. Every part's skin is bound to the
+// rig's joints by name, and the rig plays a looping idle; an emote fades in
+// over it, plays once and fades back to idle.
+//
 // Without Flutter GPU the builder still works from the option thumbnails;
 // the stage says the 3D preview needs a newer device.
 
@@ -213,6 +218,14 @@ class AvatarStage {
   String? _hdBase, _hdLoading;
   int _generation = 0;
 
+  // The HD base's skeleton (rig.glb), its joints by name and its clips.
+  fs.Node? _rig;
+  final _rigJoints = <String, fs.Node>{};
+  final _clips = <String, fs.AnimationClip>{};
+  final _bound = Expando<fs.Node>(); // part -> the rig its skins follow
+  String? _emote; // the emote fading in, playing or fading out
+  double _emoteMix = 0; // its weight against idle
+
   double _t = 0, _yaw = -.32, _spin = 0, _pop = 0;
   AvatarFraming framing = AvatarFraming.full;
   AvatarPose pose = AvatarPose.idle;
@@ -245,7 +258,7 @@ class AvatarStage {
   void prefetch(String key) {
     final base = _hdLoading ?? _hdBase;
     if (base != null && key.startsWith('hd_')) {
-      for (final v in hdOptions[key] ?? const <String>[]) {
+      for (final v in hdOptionsFor(base, key)) {
         final path = hdOptionAsset(base, key, v);
         if (path != null) unawaited(_load(path));
       }
@@ -267,10 +280,13 @@ class AvatarStage {
     final wanted = hd ? hdParts(cfg) : kitParts(cfg);
     final generation = ++_generation;
     final chunks = hd ? HdManifest.chunks(base!) : null;
+    final rigLoad = hd ? _load(hdRig(base!)) : null;
     final nodes = await Future.wait(wanted.map(_load));
     final hidden = chunks == null ? null : await chunks;
+    final rig = rigLoad == null ? null : await rigLoad;
     if (generation != _generation) return; // a newer look arrived meanwhile
     _hdBase = base;
+    _useRig(rig);
     final next = <String, fs.Node>{
       for (var i = 0; i < wanted.length; i++)
         if (nodes[i] != null) wanted[i]: nodes[i]!,
@@ -291,6 +307,12 @@ class AvatarStage {
       }
     }
     if (hidden != null) _dressHd(cfg, next.values, hidden);
+    final rigNow = _rig;
+    if (rigNow != null) {
+      for (final part in next.values) {
+        _bindSkins(part, rigNow);
+      }
+    }
     if (changed) {
       _collectJoints();
       if (loaded) _pop = 1;
@@ -298,6 +320,110 @@ class AvatarStage {
     if (!loaded) {
       loaded = true;
       onLoaded?.call();
+    }
+  }
+
+  /// Puts [rig] (an HD base's skeleton, or null for the kit) on the figure
+  /// and starts its idle.
+  void _useRig(fs.Node? rig) {
+    if (identical(rig, _rig)) return;
+    final old = _rig;
+    if (old != null) {
+      // Its clips are made again if this base comes back.
+      for (final clip in _clips.values) {
+        old.removeAnimationClip(clip);
+      }
+      _figure.remove(old);
+    }
+    _rig = rig;
+    _rigJoints.clear();
+    _clips.clear();
+    _emote = null;
+    _emoteMix = 0;
+    if (rig == null) return;
+    void walk(fs.Node n) {
+      if (n.name.isNotEmpty) _rigJoints.putIfAbsent(n.name, () => n);
+      for (final c in n.children) {
+        walk(c);
+      }
+    }
+
+    walk(rig);
+    _figure.add(rig);
+    // Exported animation names may carry the action's "rig|" prefix.
+    for (final a in rig.parsedAnimations) {
+      final name = a.name.split('|').last;
+      _clips[name] = rig.createAnimationClip(a)
+        ..weight = 0
+        ..loop = false;
+    }
+    final idle = _clips['idle'];
+    if (idle != null) {
+      idle
+        ..loop = true
+        ..weight = 1
+        ..play();
+    }
+  }
+
+  /// Points every skin under [part] at [rig]'s joints (matched by name), so
+  /// the rig's clips move the part. Each part keeps its own inverse bind
+  /// matrices: all parts of a base share the rig's rest pose.
+  void _bindSkins(fs.Node part, fs.Node rig) {
+    if (identical(_bound[part], rig)) return;
+    _bound[part] = rig;
+    void walk(fs.Node n) {
+      final skin = n.skin;
+      if (skin != null) {
+        for (var i = 0; i < skin.joints.length; i++) {
+          final j = skin.joints[i];
+          if (j != null) skin.joints[i] = _rigJoints[j.name] ?? j;
+        }
+      }
+      for (final c in n.children) {
+        walk(c);
+      }
+    }
+
+    walk(part);
+  }
+
+  /// The emotes this base can play.
+  List<String> get emotes => [for (final e in hdEmotes) if (_clips.containsKey(e)) e];
+
+  /// Plays [name] once over the idle, then settles back into the idle.
+  void emote(String name) {
+    final clip = _clips[name];
+    if (clip == null) return;
+    final previous = _emote;
+    if (previous != null && previous != name) {
+      _clips[previous]?.weight = 0;
+      _clips[previous]?.stop();
+      _emoteMix = 0;
+    }
+    _emote = name;
+    clip
+      ..loop = false
+      ..replay();
+  }
+
+  /// Fades the playing emote in over the idle and back out when it ends.
+  void _blendEmote(double dt) {
+    final name = _emote;
+    final idle = _clips['idle'];
+    if (name == null) {
+      idle?.weight = 1;
+      return;
+    }
+    final clip = _clips[name]!;
+    final goal = clip.playing ? 1.0 : 0.0;
+    final step = dt / .22; // a 0.22 s crossfade
+    _emoteMix = goal > _emoteMix ? math.min(1.0, _emoteMix + step) : math.max(0.0, _emoteMix - step);
+    clip.weight = _emoteMix;
+    idle?.weight = 1 - _emoteMix;
+    if (!clip.playing && _emoteMix == 0) {
+      clip.stop();
+      _emote = null;
     }
   }
 
@@ -414,6 +540,7 @@ class AvatarStage {
       _spin *= math.pow(.04, dt).toDouble();
     }
     _pop = math.max(0, _pop - dt * 3.2);
+    _blendEmote(dt);
     final (y, d) = _framing();
     final k = 1 - math.exp(-dt * 6);
     _target = _target + (vm.Vector3(0, y, 0) - _target) * k;
@@ -513,6 +640,12 @@ class _PoseAngles {
 
 // ------------------------------------------------------------------ the widget
 
+/// A request to play an emote; a new instance replays it.
+class AvatarEmote {
+  AvatarEmote(this.name);
+  final String name;
+}
+
 /// The interactive 3D avatar. Drag to turn, pinch to zoom, double-tap to
 /// reset.
 class AvatarStageView extends StatefulWidget {
@@ -522,11 +655,16 @@ class AvatarStageView extends StatefulWidget {
     this.framing = AvatarFraming.full,
     this.pose = AvatarPose.idle,
     this.prefetch,
+    this.emote,
   });
 
   final AvatarConfig config;
   final AvatarFraming framing;
   final AvatarPose pose;
+
+  /// An HD emote to play once (see [hdEmotes]). Each new [AvatarEmote]
+  /// plays, even the same emote again.
+  final AvatarEmote? emote;
 
   /// A config key whose options to load ahead (the open tab).
   final String? prefetch;
@@ -564,7 +702,9 @@ class _AvatarStageViewState extends State<AvatarStageView> {
           if (mounted) setState(() => _loading = false);
         };
       _stage = stage;
-      unawaited(stage.show(widget.config));
+      unawaited(stage.show(widget.config).then((_) {
+        if (widget.emote case final e?) stage.emote(e.name);
+      }));
       if (widget.prefetch != null) stage.prefetch(widget.prefetch!);
     } catch (error) {
       debugPrint('Avatar: could not build the GPU scene ($error)');
@@ -582,6 +722,7 @@ class _AvatarStageViewState extends State<AvatarStageView> {
       ..framing = widget.framing
       ..pose = widget.pose;
     if (old.config.key != widget.config.key) unawaited(stage.show(widget.config));
+    if (widget.emote != old.emote && widget.emote != null) stage.emote(widget.emote!.name);
     if (widget.prefetch != null && widget.prefetch != old.prefetch) stage.prefetch(widget.prefetch!);
   }
 

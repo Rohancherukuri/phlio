@@ -114,12 +114,17 @@ def shrink(path):
 
 
 if __name__ == '__main__':
-    root = sys.argv[1]
+    # Folders or single .glb files. Run once per fresh export (images
+    # already shrunk would only be recompressed again).
     tb = ta = 0
-    for d, _, files in os.walk(root):
-        for f in sorted(files):
-            if f.endswith('.glb'):
-                b, a = shrink(os.path.join(d, f))
-                tb += b
-                ta += a
+    paths = []
+    for root in sys.argv[1:]:
+        if root.endswith('.glb'):
+            paths.append(root)
+        for d, _, files in os.walk(root):
+            paths += [os.path.join(d, f) for f in sorted(files) if f.endswith('.glb')]
+    for p in paths:
+        b, a = shrink(p)
+        tb += b
+        ta += a
     print(f'{tb / 1e6:.1f} MB -> {ta / 1e6:.1f} MB')
