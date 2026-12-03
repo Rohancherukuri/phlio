@@ -24,6 +24,7 @@ import 'package:flutter_scene/scene.dart' as fs;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import 'avatar_figure.dart';
+import 'avatar_hd.dart';
 import 'avatar_kit.dart';
 
 /// What the avatar is doing.
@@ -207,6 +208,9 @@ class AvatarStage {
   final _joints = <String, List<_Joint>>{};
   fs.Node? _floor;
   String? _floorKey;
+
+  /// The HD base on show (avatar_hd.dart), or null for the kit.
+  String? _hdBase, _hdLoading;
   int _generation = 0;
 
   double _t = 0, _yaw = -.32, _spin = 0, _pop = 0;
@@ -232,12 +236,21 @@ class AvatarStage {
             return null;
           }
         }
-        _slots.adopt(node);
+        // HD parts keep their own textured materials (tinted in _dressHd).
+        if (!path.startsWith('assets/avatar_hd/')) _slots.adopt(node);
         return node;
       }();
 
   /// Loads every option of [key] in the background so taps are instant.
   void prefetch(String key) {
+    final base = _hdLoading ?? _hdBase;
+    if (base != null && key.startsWith('hd_')) {
+      for (final v in hdOptions[key] ?? const <String>[]) {
+        final path = hdOptionAsset(base, key, v);
+        if (path != null) unawaited(_load(path));
+      }
+      return;
+    }
     for (final v in kitOptions[key] ?? const <String>[]) {
       final path = kitAsset(key, v);
       if (path != null) unawaited(_load(path));
@@ -246,12 +259,18 @@ class AvatarStage {
 
   /// Shows [cfg]: recolours at once, swaps only the parts that changed.
   Future<void> show(AvatarConfig cfg) async {
-    _slots.apply(cfg);
+    final hd = isHd(cfg);
+    final base = hd ? cfg.s('hd_base') : null;
+    _hdLoading = base;
+    if (!hd) _slots.apply(cfg);
     _setFloor(cfg.s('background'));
-    final wanted = kitParts(cfg);
+    final wanted = hd ? hdParts(cfg) : kitParts(cfg);
     final generation = ++_generation;
+    final chunks = hd ? HdManifest.chunks(base!) : null;
     final nodes = await Future.wait(wanted.map(_load));
+    final hidden = chunks == null ? null : await chunks;
     if (generation != _generation) return; // a newer look arrived meanwhile
+    _hdBase = base;
     final next = <String, fs.Node>{
       for (var i = 0; i < wanted.length; i++)
         if (nodes[i] != null) wanted[i]: nodes[i]!,
@@ -271,6 +290,7 @@ class AvatarStage {
         changed = true;
       }
     }
+    if (hidden != null) _dressHd(cfg, next.values, hidden);
     if (changed) {
       _collectJoints();
       if (loaded) _pop = 1;
@@ -279,6 +299,47 @@ class AvatarStage {
       loaded = true;
       onLoaded?.call();
     }
+  }
+
+  /// HD looks: tint each material by name and hide the skin under clothes.
+  void _dressHd(AvatarConfig cfg, Iterable<fs.Node> parts, Map<String, List<String>> chunks) {
+    final tints = {for (final e in hdTints(cfg).entries) e.key: _rgba(e.value)};
+    final worn = hdWorn(cfg);
+    void walk(fs.Node n) {
+      if (n.name.startsWith('chunk_')) {
+        n.visible = !(chunks[n.name] ?? const <String>[]).any(worn.contains);
+      }
+      final mesh = n.mesh;
+      if (mesh != null) {
+        for (final prim in mesh.primitives) {
+          final m = prim.material;
+          if (m is fs.PhysicallyBasedMaterial) {
+            final t = tints[m.name.split('.').first];
+            if (t != null) m.baseColorFactor = t;
+          }
+        }
+      }
+      for (final c in n.children) {
+        walk(c);
+      }
+    }
+
+    for (final p in parts) {
+      walk(p);
+    }
+  }
+
+  /// Camera target height and distance for the framing (HD bases are
+  /// scaled by [hdScale] and framed from their own eye level).
+  (double, double) _framing() {
+    final b = _hdBase == null ? null : hdBases[_hdBase];
+    if (b == null) return _framings[framing]!;
+    final (h, eye) = b;
+    return switch (framing) {
+      AvatarFraming.head => (eye * hdScale - .012, .74),
+      AvatarFraming.bust => (eye * hdScale - .17, 1.6),
+      AvatarFraming.full => (h * hdScale * .5, 3.75),
+    };
   }
 
   void _collectJoints() {
@@ -353,7 +414,7 @@ class AvatarStage {
       _spin *= math.pow(.04, dt).toDouble();
     }
     _pop = math.max(0, _pop - dt * 3.2);
-    final (y, d) = _framings[framing]!;
+    final (y, d) = _framing();
     final k = 1 - math.exp(-dt * 6);
     _target = _target + (vm.Vector3(0, y, 0) - _target) * k;
     _distance += (d * zoom - _distance) * k;
@@ -379,9 +440,10 @@ class AvatarStage {
     final breathe = math.sin(t * 2.1) * .004;
     final squash = math.sin(_pop * math.pi) * .04;
     _turntable.rotation = vm.Quaternion.axisAngle(_y, _yaw);
+    final size = _hdBase == null ? 1.0 : hdScale;
     _figure
       ..position = vm.Vector3(0, a[_PoseAngles.bounce], 0)
-      ..scale = vm.Vector3(1 + squash * .6, 1 - squash, 1 + squash * .6);
+      ..scale = vm.Vector3(1 + squash * .6, 1 - squash, 1 + squash * .6) * size;
 
     void each(String name, void Function(_Joint j) f) {
       for (final j in _joints[name] ?? const <_Joint>[]) {

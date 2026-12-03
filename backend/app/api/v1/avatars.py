@@ -28,7 +28,8 @@ HEX = r"^#[0-9A-Fa-f]{6}$"
 
 
 class AvatarConfig(BaseModel):
-    """The look of a low-poly 3D Phlio avatar (rendered in the app)."""
+    """The look of a Phlio avatar (rendered in the app). ``kit`` picks the
+    renderer: 3 = HD avatars (``hd_*``), 2 = the modular chibi kit (``k_*``)."""
 
     skin: str = Field(default="#E0A47A", pattern=HEX)
     face: Literal["oval", "round", "square", "heart", "long", "angular", "soft"] = "oval"
@@ -65,6 +66,24 @@ class AvatarConfig(BaseModel):
     k_hat: Literal["none", "cap", "beanie", "bucket", "headphones", "crown"] = "none"
     k_earrings: Literal["none", "studs", "hoops"] = "none"
     shoe_color: str = Field(default="#F5F4F0", pattern=HEX)
+    # HD avatars (app: avatar_hd.dart, kit 3): a base body plus parts.
+    hd_base: Literal["female", "male"] = "female"
+    hd_hair: Literal["none", "long", "bob", "bob_sleek", "ponytail", "braid", "afro",
+                     "short_1", "short_2", "short_3", "short_4"] = "long"
+    hd_eyes: Literal["brownlight", "brown", "green", "bluegreen", "blue", "lightblue", "deepblue",
+                     "grey", "ice"] = "brownlight"
+    hd_brows: Literal["b01", "b02", "b03", "b04", "b05", "b06", "b07", "b08", "b09", "b10", "b11", "b12"] = "b10"
+    hd_top: Literal["fitted_tee", "tee", "crew_tee", "long_sleeve", "tank", "crop_top", "blouse", "pinstripe",
+                    "layered", "suit_jacket"] = "fitted_tee"
+    hd_bottom: Literal["jeans", "shorts", "skirt", "leggings", "trousers", "overalls"] = "jeans"
+    hd_shoes: Literal["trainers", "oxford", "loafers", "derby"] = "trainers"
+    hd_hat: Literal["none", "fedora", "trilby"] = "none"
+    hd_skin: str = Field(default="#EECBB4", pattern=HEX)
+    hd_hair_color: str = Field(default="#2A1A12", pattern=HEX)
+    hd_top_color: str = Field(default="#E7DFD1", pattern=HEX)
+    hd_bottom_color: str = Field(default="#597896", pattern=HEX)
+    hd_shoe_color: str = Field(default="#9A968E", pattern=HEX)
+    hd_hat_color: str = Field(default="#928A89", pattern=HEX)
 
 
 def _now() -> str:

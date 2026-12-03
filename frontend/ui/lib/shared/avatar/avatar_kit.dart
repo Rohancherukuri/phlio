@@ -27,8 +27,9 @@ const kitOptions = <String, List<String>>{
   'k_earrings': ['none', 'studs', 'hoops'],
 };
 
+// 'kit' itself defaults to the HD avatars (avatar_hd.dart: kit 3); looks saved
+// with the kit carry 'kit': 2.
 const kitDefaults = <String, dynamic>{
-  'kit': 2,
   'k_head': 'oval', 'k_eyes': 'dot', 'k_brows': 'soft', 'k_nose': 'button', 'k_mouth': 'grin',
   'k_hair': 'spiky', 'k_beard': 'none', 'k_top': 'tee', 'k_bottom': 'shorts', 'k_shoes': 'sneakers',
   'k_glasses': 'none', 'k_hat': 'none', 'k_earrings': 'none', 'shoe_color': '#F5F4F0',

@@ -9,6 +9,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'avatar_hd.dart';
 import 'avatar_kit.dart';
 import 'avatar_mesh.dart';
 
@@ -42,6 +43,8 @@ const avatarOptions = <String, List<String>>{
   'background': ['studio', 'gradient', 'sunset', 'mint', 'night', 'none'],
   // The modular 3D kit (avatar_kit.dart).
   ...kitOptions,
+  // The HD avatars (avatar_hd.dart).
+  ...hdOptions,
 };
 
 const avatarSkinTones = [
@@ -83,6 +86,8 @@ class AvatarConfig {
     'top': 'suit', 'top_color': '#2F6FD6', 'accent_color': '#F08A2E', 'pants_color': '#2A3554',
     'accessory': 'none', 'background': 'studio', 'blush': true, 'freckles': false,
     ...kitDefaults,
+    // New avatars are HD (kit 3); saved older looks keep their kit.
+    ...hdDefaults,
   };
 
   final Map<String, dynamic> values;

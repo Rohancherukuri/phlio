@@ -1,10 +1,11 @@
-// Build your Phlio avatar in 3D. The live figure up top is GPU-rendered
-// with flutter_scene from the modular avatar kit (avatar_kit.dart): drag to
-// turn it, pinch to zoom, pick a pose; the camera moves to the part you're
-// editing. Underneath, a tab per part with colour palettes and option tiles
-// (pre-rendered thumbnails, so the grid costs nothing to draw), plus undo /
-// redo and shuffle. Save stores the look on your account; it then shows up
-// as the Avatar sticker in Moments and snaps.
+// Build your Phlio avatar in 3D. Pick a base body (female or male, the HD
+// avatars of avatar_hd.dart: semi-realistic MPFB/MakeHuman characters
+// rendered on the GPU with flutter_scene), then hair, eyes, brows, clothes
+// and a hat, each with its colours. Drag to turn the figure, pinch to zoom;
+// the camera moves to the part you're editing. Option tiles are pre-rendered
+// thumbnails, so the grid costs nothing to draw; undo / redo and shuffle.
+// Save stores the look on your account (plus the first-generation keys the
+// canvas sticker avatar reads).
 
 import 'dart:math' as math;
 
@@ -14,7 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../design_system/colors.dart';
 import 'avatar_figure.dart';
-import 'avatar_kit.dart';
+import 'avatar_hd.dart';
 import 'avatar_scene.dart';
 
 Future<AvatarConfig?> openAvatarBuilder(BuildContext context) => Navigator.of(context, rootNavigator: true)
@@ -36,27 +37,19 @@ class _Tab {
 }
 
 const _tabs = [
-  _Tab('Skin', colors: [('skin', 'Skin tone', avatarSkinTones)], framing: AvatarFraming.bust),
-  _Tab('Face', option: 'k_head'),
-  _Tab('Hair', option: 'k_hair', colors: [('hair_color', 'Colour', avatarHairColors)]),
-  _Tab('Eyes', option: 'k_eyes', colors: [('eye_color', 'Iris colour', avatarEyeColors)]),
-  _Tab('Brows', option: 'k_brows'),
-  _Tab('Nose', option: 'k_nose'),
-  _Tab('Mouth', option: 'k_mouth'),
-  _Tab('Beard', option: 'k_beard', colors: [('hair_color', 'Colour', avatarHairColors)]),
-  _Tab('Top',
-      option: 'k_top',
-      framing: AvatarFraming.bust,
-      colors: [('top_color', 'Main', avatarClothColors), ('accent_color', 'Accent', avatarClothColors)]),
-  _Tab('Bottoms', option: 'k_bottom', framing: AvatarFraming.full, colors: [('pants_color', 'Colour', avatarClothColors)]),
-  _Tab('Shoes', option: 'k_shoes', framing: AvatarFraming.full, colors: [('shoe_color', 'Colour', shoeColors)]),
-  _Tab('Glasses', option: 'k_glasses'),
-  _Tab('Hats', option: 'k_hat', colors: [('accent_color', 'Colour', avatarClothColors)]),
-  _Tab('Earrings', option: 'k_earrings'),
+  _Tab('Body', option: 'hd_base', colors: [('hd_skin', 'Skin tone', hdSkinTones)], framing: AvatarFraming.full),
+  _Tab('Hair', option: 'hd_hair', colors: [('hd_hair_color', 'Colour', avatarHairColors)]),
+  _Tab('Eyes', option: 'hd_eyes'),
+  _Tab('Brows', option: 'hd_brows', colors: [('hd_hair_color', 'Colour', avatarHairColors)]),
+  _Tab('Top', option: 'hd_top', framing: AvatarFraming.bust, colors: [('hd_top_color', 'Colour', hdClothColors)]),
+  _Tab('Bottoms', option: 'hd_bottom', framing: AvatarFraming.full, colors: [('hd_bottom_color', 'Colour', hdClothColors)]),
+  _Tab('Shoes', option: 'hd_shoes', framing: AvatarFraming.full, colors: [('hd_shoe_color', 'Colour', hdClothColors)]),
+  _Tab('Hats', option: 'hd_hat', colors: [('hd_hat_color', 'Colour', hdClothColors)]),
   _Tab('Backdrop', option: 'background', framing: AvatarFraming.full),
 ];
 
 String _label(String option, String v) {
+  if (option.startsWith('hd_')) return hdLabel(option, v);
   if (v == 'none') return 'None';
   if (option == 'background' && v == 'gradient') return 'Lilac';
   if (v == 'o') return 'Oh';
@@ -78,7 +71,8 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
   @override
   void initState() {
     super.initState();
-    ref.read(myAvatarProvider.future).then((value) => _load(value ?? AvatarConfig(null)),
+    // Older looks (the chibi kit) open on the HD default.
+    ref.read(myAvatarProvider.future).then((value) => _load(hdUpgrade(value ?? AvatarConfig(null))),
         onError: (_) => _load(AvatarConfig(null)));
   }
 
@@ -106,7 +100,14 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
 
   void _set(String key, Object value) {
     HapticFeedback.selectionClick();
-    _push(cfg!.copyWith(key, value));
+    final c = cfg!;
+    if (key == 'hd_base' && value is String) {
+      _push(hdWithBase(c, value)); // a base starts with its own look
+    } else if (value is String && hdOptions.containsKey(key)) {
+      _push(hdWithOption(c, key, value)); // a garment starts in its own colour
+    } else {
+      _push(c.copyWith(key, value));
+    }
   }
 
   void _step(int by) {
@@ -118,22 +119,18 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
     final r = math.Random();
     var next = cfg!;
     T pick<T>(List<T> l) => l[r.nextInt(l.length)];
-    for (final e in kitOptions.entries) {
-      // Extras and beards less often, so shuffles look natural.
-      if (const {'k_beard', 'k_glasses', 'k_hat', 'k_earrings'}.contains(e.key) && r.nextDouble() < .6) {
-        next = next.copyWith(e.key, 'none');
-        continue;
-      }
-      next = next.copyWith(e.key, pick(e.value.where((v) => v != 'none' || e.key != 'k_hair').toList()));
+    // Same base; everything else at random (hats now and then).
+    for (final e in hdOptions.entries) {
+      if (e.key == 'hd_base') continue;
+      final values = e.value.where((v) => v != 'none').toList();
+      final v = e.key == 'hd_hat' && r.nextDouble() < .75 ? 'none' : pick(values);
+      next = hdWithOption(next, e.key, v);
     }
     next = next
-        .copyWith('skin', hexOf(pick(avatarSkinTones)))
-        .copyWith('hair_color', hexOf(pick(avatarHairColors.take(8).toList())))
-        .copyWith('eye_color', hexOf(pick(avatarEyeColors)))
-        .copyWith('top_color', hexOf(pick(avatarClothColors)))
-        .copyWith('accent_color', hexOf(pick(avatarClothColors)))
-        .copyWith('pants_color', hexOf(pick(avatarClothColors)))
-        .copyWith('shoe_color', hexOf(pick(shoeColors)));
+        .copyWith('hd_skin', hexOf(pick(hdSkinTones)))
+        .copyWith('hd_hair_color', hexOf(pick(avatarHairColors.take(8).toList())));
+    if (r.nextBool()) next = next.copyWith('hd_top_color', hexOf(pick(hdClothColors)));
+    if (r.nextBool()) next = next.copyWith('hd_bottom_color', hexOf(pick(hdClothColors)));
     HapticFeedback.mediumImpact();
     _push(next);
   }
@@ -141,7 +138,7 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
   Future<void> _save() async {
     setState(() => saving = true);
     try {
-      final look = withLegacyKeys(cfg!);
+      final look = hdLegacy(cfg!);
       await saveMyAvatar(look);
       ref.invalidate(myAvatarProvider);
       _savedKey = cfg!.key;
@@ -262,6 +259,8 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
           top: 8,
           child: _RoundButton(icon: Icons.shuffle_rounded, label: 'Shuffle', light: light, onTap: _shuffle),
         ),
+        // Poses need a rigged figure; the HD avatars stand in one pose.
+        if (!isHd(c))
         Positioned(
           left: 10,
           right: 10,
@@ -386,7 +385,7 @@ class _AvatarBuilderScreenState extends ConsumerState<AvatarBuilderScreen> {
                 child: t.option == 'background'
                     ? _BackdropPreview(value)
                     : Image.asset(
-                        kitThumb(t.option!, value),
+                        hdThumb(c.s('hd_base'), t.option!, value),
                         cacheWidth: 192,
                         gaplessPlayback: true,
                         filterQuality: FilterQuality.medium,
