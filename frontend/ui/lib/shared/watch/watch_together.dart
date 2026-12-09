@@ -24,6 +24,7 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import '../widgets/reaction_burst.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../app/config/app_config.dart';
@@ -614,6 +615,7 @@ class WatchReactions extends StatelessWidget {
   Widget build(BuildContext context) => Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
         for (final e in _emoji)
           InkResponse(
+            onTapDown: (d) => playReactionBurst(context, e, from: d.globalPosition),
             onTap: () => onReact(e),
             radius: 26,
             child: Padding(padding: const EdgeInsets.all(6), child: Text(e, style: const TextStyle(fontSize: 26))),

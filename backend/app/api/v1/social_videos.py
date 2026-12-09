@@ -164,7 +164,7 @@ async def upload_video(
     title: str = Form(..., min_length=1, max_length=160),
     file: UploadFile = File(...),
     kind: Literal["video", "clip"] = Form("video"),
-    music_id: str | None = Form(None, pattern=r"^[A-Za-z0-9]{22}$"),
+    music_id: str | None = Form(None, pattern=r"^(?:[A-Za-z0-9]{22}|audius_[A-Za-z0-9]{1,32})$"),
     description: str = Form("", max_length=5000),
     visibility: Literal["public", "unlisted", "private"] = Form("public"),
     audience: Literal["everyone", "adults"] = Form("everyone"),

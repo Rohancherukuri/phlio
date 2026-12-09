@@ -1,5 +1,11 @@
-"""Spotify catalog references (never downloads or synchronizes Spotify audio)."""
+"""Music for posts, notes and profiles.
+
+The catalogue is Audius (full, streamable tracks through Phlio's Audius proxy:
+ids ``audius_<id>``). Spotify stays available as a link-only source when the
+person has connected it (``source=spotify``; never downloads Spotify audio).
+"""
 import base64
+import re
 import hashlib
 import json
 import logging
@@ -109,6 +115,37 @@ async def catalog(c, uid, path, params=None):
     await c.cache.put(cache_key,result,ttl=60)
     return result
 
+#: Every id a music selection may carry: Spotify, Audius, or an uploaded file.
+MUSIC_ID = r'^(?:[A-Za-z0-9]{22}|audius_[A-Za-z0-9]{1,32}|local_[a-f0-9]{32})$'
+_AUDIUS = re.compile(r'audius_([A-Za-z0-9]{1,32})')
+PAGE = 20
+
+def audius_track(c, t):
+    art = t.get('artwork') if isinstance(t.get('artwork'), dict) else {}
+    user = t.get('user') or {}
+    return dict(id='audius_'+str(t['id']), title=t.get('title') or 'Untitled',
+                artist=user.get('name') or user.get('handle') or 'Audius artist',
+                image_url=art.get('480x480') or art.get('1000x1000') or art.get('150x150'),
+                duration_ms=int(t.get('duration') or 0)*1000, explicit=False,
+                url=f"{c.settings.api_v1_prefix}/music/audius/stream/{t['id']}", source='audius')
+
+async def audius_tracks(c, path, params):
+    from app.api.v1.audius import audius_get
+    data = (await audius_get(c.settings, path, params, ttl=120 if 'search' in path else 600)).get('data') or []
+    return [audius_track(c, t) for t in data
+            if isinstance(t, dict) and t.get('id') and t.get('is_streamable') is not False and not t.get('is_delete')]
+
+async def lookup(c, uid, tid):
+    """One track by id, from the catalogue it belongs to."""
+    m = _AUDIUS.fullmatch(tid)
+    if m:
+        from app.api.v1.audius import audius_get
+        data = (await audius_get(c.settings, 'tracks/'+m.group(1))).get('data')
+        if not isinstance(data, dict) or data.get('is_streamable') is False:
+            raise HTTPException(404, 'This song is no longer available.')
+        return audius_track(c, data)
+    return track(await catalog(c, uid, 'tracks/'+tid))
+
 def track(item):
     images = item.get('album',{}).get('images',[])
     return dict(id=item['id'],title=item['name'],artist=', '.join(a['name'] for a in item.get('artists',[])),
@@ -161,8 +198,9 @@ async def disconnect(user=Depends(get_current_user),c=Depends(get_container)):
 
 @router.get('/tracks')
 async def tracks(q: str=Query('',max_length=120), tab: Literal['for_you','trending','saved','original']='for_you',
-                 offset:int=Query(0,ge=0,le=1000),user=Depends(get_current_user),c=Depends(get_container)):
-    await c.cache.rate_limit(user.id,'spotify_catalog',60)
+                 offset:int=Query(0,ge=0,le=1000), source: Literal['phlio','spotify']='phlio',
+                 user=Depends(get_current_user),c=Depends(get_container)):
+    await c.cache.rate_limit(user.id,'spotify_catalog' if source=='spotify' else 'music_catalog',60)
     with MusicStore(c.settings).db() as db:
         saved={r[0] for r in db.execute('SELECT track FROM music_saved WHERE owner=?',(user.id,))}
         if not q and tab in ('saved','trending','original'):
@@ -173,6 +211,13 @@ async def tracks(q: str=Query('',max_length=120), tab: Literal['for_you','trendi
                 rows=db.execute('SELECT payload FROM music_saved GROUP BY track ORDER BY COUNT(*) DESC LIMIT 10 OFFSET ?',(offset,)).fetchall()
             items=[json.loads(r[0]) for r in rows]
             return {'items':[dict(t,saved=t['id'] in saved) for t in items],'has_more':len(items)==10}
+    if source=='phlio':
+        # Audius: full tracks that play (and trim) right in the picker.
+        if q.strip():
+            items=await audius_tracks(c,'tracks/search',{'query':q.strip(),'limit':PAGE,'offset':offset})
+        else:
+            items=await audius_tracks(c,'tracks/trending',{'time':'week' if tab=='for_you' else 'month','limit':PAGE,'offset':offset})
+        return {'items':[dict(t,saved=t['id'] in saved) for t in items],'has_more':len(items)==PAGE and offset+PAGE<1000}
     if q.strip():
         data=await catalog(c,user.id,'search',{'q':q.strip(),'type':'track','limit':10,'offset':offset})
         page=data.get('tracks',{})
@@ -182,11 +227,11 @@ async def tracks(q: str=Query('',max_length=120), tab: Literal['for_you','trendi
             'has_more':bool(page.get('next'))}
 
 class TrackId(BaseModel):
-    id: str=Field(pattern=r'^[A-Za-z0-9]{22}$')
+    id: str=Field(pattern=r'^(?:[A-Za-z0-9]{22}|audius_[A-Za-z0-9]{1,32})$')
 
 @router.put('/saved')
 async def save(body:TrackId,user=Depends(get_current_user),c=Depends(get_container)):
-    item=track(await catalog(c,user.id,'tracks/'+body.id))
+    item=await lookup(c,user.id,body.id)
     with MusicStore(c.settings).db() as db:
         db.execute('INSERT OR REPLACE INTO music_saved VALUES (?,?,?)',(user.id,body.id,json.dumps(item)))
     return dict(item,saved=True)
@@ -199,11 +244,18 @@ async def unsave(tid:str,user=Depends(get_current_user),c=Depends(get_container)
 class Selection(TrackId):
     context: Literal['profile','post','video','clip','moment','experience','note']
     target: str=Field(default='draft',max_length=180)
+    # The part of the song to play (seconds), chosen with the picker's scissors.
+    clip_start: float|None=Field(default=None,ge=0,le=3600)
+    clip_length: float|None=Field(default=None,ge=3,le=90)
+
+def with_clip(item, start, length):
+    if start is None and length is None: return item
+    return dict(item, clip_start=round(start or 0, 2), clip_length=round(length or 30, 2))
 
 @router.put('/selection')
 async def select(body:Selection,user=Depends(get_current_user),c=Depends(get_container)):
     # Owner-scoped selection; never permits changing another creator's content.
-    item=track(await catalog(c,user.id,'tracks/'+body.id))
+    item=with_clip(await lookup(c,user.id,body.id),body.clip_start,body.clip_length)
     with MusicStore(c.settings).db() as db:
         db.execute('INSERT OR REPLACE INTO music_selection VALUES (?,?,?,?)',
                    (user.id,body.context,body.target,json.dumps(item)))
@@ -222,7 +274,7 @@ async def clear_selection(context:str,target:str='draft',user=Depends(get_curren
 
 async def prepare_selection(c,uid,context,tid):
     if not tid: return None
-    if not tid.startswith("local_"): TrackId(id=tid)
+    if not re.fullmatch(MUSIC_ID, tid): raise HTTPException(422, 'Unknown song.')
     with MusicStore(c.settings).db() as db:
         row=db.execute('SELECT payload FROM music_selection WHERE owner=? AND context=? AND target=?',(uid,context,'draft')).fetchone()
     if row:
@@ -233,7 +285,7 @@ async def prepare_selection(c,uid,context,tid):
             row = db.execute('SELECT payload FROM music_selection WHERE owner=? AND context=? AND target=?', (uid,context,tid)).fetchone()
         if row: return json.loads(row[0])
         raise HTTPException(404, 'Uploaded song is no longer available.')
-    return track(await catalog(c,uid,'tracks/'+tid))
+    return await lookup(c,uid,tid)
 
 def attach_selection(c,uid,context,target,item):
     if item:

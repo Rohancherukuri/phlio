@@ -348,7 +348,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
 
   Future<void> _applySongSourceRest(String source) async {
     if (source == 'spotify') {
-      final selected = await showSongPicker(context);
+      final selected = await showSongPicker(context, source: 'spotify');
       if (selected != null && mounted) {
         try {
           await ref.read(musicApiProvider).put('/music/selection',

@@ -42,7 +42,7 @@ class PolicyIn(BaseModel):
 
 
 class NoteIn(BaseModel):
-    music_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{22}$")
+    music_id: str | None = Field(default=None, pattern=r"^(?:[A-Za-z0-9]{22}|audius_[A-Za-z0-9]{1,32})$")
     object_id: str | None = None
     recipients: list[str] = Field(default_factory=list, max_length=50)
     room_id: str | None = None

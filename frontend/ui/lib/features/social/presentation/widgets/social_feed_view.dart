@@ -20,6 +20,7 @@ import '../../../../shared/widgets/loading_indicator.dart';
 import '../controllers/feed_controller.dart';
 import '../../domain/entities/post_entity.dart';
 import '../widgets/post_card.dart';
+import '../../../../shared/music/post_music.dart';
 import 'moments_pull_gate.dart';
 import '../../../phlio_agent/presentation/screens/move/move_deck.dart';
 import '../../../phlio_agent/presentation/screens/move/move_social.dart' show isActivityMedia;
@@ -50,6 +51,7 @@ class _SocialFeedViewState extends ConsumerState<SocialFeedView> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    PostMusicPlayer.instance.stop();
     super.dispose();
   }
 
@@ -141,6 +143,7 @@ class _SocialFeedViewState extends ConsumerState<SocialFeedView> {
     );
     return Stack(children: [
       feed,
+      const Positioned(left: 0, right: 0, bottom: 0, child: SafeArea(top: false, child: PostMiniPlayer())),
       if (newPosts > 0)
         Positioned(
           top: 8,

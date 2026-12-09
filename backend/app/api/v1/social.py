@@ -33,7 +33,10 @@ class PollInput(BaseModel):
 
 class CreatePostRequest(BaseModel):
     poll: PollInput | None = None
-    music_id: str | None = Field(default=None, pattern=r"^(?:[A-Za-z0-9]{22}|local_[a-f0-9]{32})$")
+    music_id: str | None = Field(default=None, pattern=r"^(?:[A-Za-z0-9]{22}|audius_[A-Za-z0-9]{1,32}|local_[a-f0-9]{32})$")
+    # The trimmed part of the song (seconds), from the picker's scissors.
+    music_clip_start: float | None = Field(default=None, ge=0, le=3600)
+    music_clip_length: float | None = Field(default=None, ge=3, le=90)
     text: str = Field(default="", max_length=2000)
     media: list[MediaAttachmentSchema] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list, max_length=10)
@@ -137,7 +140,7 @@ async def create_post(
     current_user: User = Depends(get_current_user),
     c=Depends(get_container),
 ) -> PostResponse:
-    from app.api.v1.music import prepare_selection, attach_selection
+    from app.api.v1.music import prepare_selection, attach_selection, with_clip
     if body.poll:
         labels = [choice.text.strip() for choice in body.poll.choices]
         if not body.text.strip() or any(not label for label in labels) or len(set(label.casefold() for label in labels)) != len(labels):
@@ -146,9 +149,12 @@ async def create_post(
             if choice.image_url and not choice.image_url.startswith('/media/post_uploads/'):
                 raise HTTPException(422, 'Use an uploaded image for poll choices.')
     music = await prepare_selection(c,current_user.id,"post",body.music_id)
+    if music:
+        music = with_clip(music, body.music_clip_start, body.music_clip_length)
     media = [MediaAttachment(url=m.url, kind=m.kind, thumbnail_url=m.thumbnail_url) for m in body.media]
     post = await social_service.create_post(
-        author_id=current_user.id, text=body.text, media=media, tags=body.tags
+        author_id=current_user.id, text=body.text, media=media, tags=body.tags,
+        has_music=music is not None,
     )
     if body.poll:
         await c.graph.store.put('social_poll:' + post.id.split(':')[-1], dict(

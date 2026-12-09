@@ -43,6 +43,7 @@ import '../../features/social/presentation/widgets/moment_composer.dart' show op
 import 'moment_activity.dart';
 import 'moment_meta.dart';
 import 'moment_features.dart';
+import '../widgets/reaction_burst.dart';
 import '../content/mentions.dart' show MentionTextEditingController;
 import 'stickers/sticker_responses.dart';
 import '../media/story_fx_view.dart';
@@ -496,6 +497,7 @@ class _AuthorMomentsState extends ConsumerState<_AuthorMoments>
   final replyFocus = FocusNode();
   bool paused = false, sending = false, recording = false;
   String? burst;
+  int _burstCount = 0;
 
   /// Press and hold Like: hearts fly up (a "super heart").
   bool superBurst = false;
@@ -914,8 +916,10 @@ class _AuthorMomentsState extends ConsumerState<_AuthorMoments>
       } catch (_) {}
       return;
     }
+    HapticFeedback.mediumImpact();
     setState(() {
       burst = emoji;
+      _burstCount++;
       current['my_reaction'] = emoji;
     });
     try {
@@ -925,8 +929,6 @@ class _AuthorMomentsState extends ConsumerState<_AuthorMoments>
       await ref.read(messagingApiProvider).send(
           author['username'] as String, '$emoji Reacted to your moment');
     } catch (_) {}
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    if (mounted) setState(() => burst = null);
   }
 
   /// Press and hold the heart: a super heart. Saved as a ❤️ reaction marked
@@ -1563,14 +1565,13 @@ class _AuthorMomentsState extends ConsumerState<_AuthorMoments>
                           ])),
                 ),
               if (burst != null)
-                Center(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: .4, end: 1.4),
-                    duration: const Duration(milliseconds: 700),
-                    curve: Curves.elasticOut,
-                    builder: (_, scale, child) =>
-                        Transform.scale(scale: scale, child: child),
-                    child: Text(burst!, style: const TextStyle(fontSize: 96)),
+                Positioned.fill(
+                  child: ReactionBurst(
+                    key: ValueKey('burst-${current['id']}-$burst-$_burstCount'),
+                    emoji: burst!,
+                    onDone: () {
+                      if (mounted) setState(() => burst = null);
+                    },
                   ),
                 ),
               if (superBurst)

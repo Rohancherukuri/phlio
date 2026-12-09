@@ -48,7 +48,7 @@ async def test_saved_selection_and_publish(client,auth_headers,settings,monkeypa
     async def fake(c,uid,path,params=None):
         return TRACK if path.startswith('tracks/') else {'tracks':{'items':[TRACK],'next':None}}
     monkeypatch.setattr(music,'catalog',fake)
-    r = await client.get('/api/v1/music/tracks',params={'q':'Artist'},headers=auth_headers)
+    r = await client.get('/api/v1/music/tracks',params={'q':'Artist','source':'spotify'},headers=auth_headers)
     assert r.status_code == 200 and r.json()['items'][0]['title'] == TRACK['name']
     assert (await client.put('/api/v1/music/saved',json={'id':TRACK['id']},headers=auth_headers)).status_code == 200
     assert len((await client.get('/api/v1/music/tracks',params={'tab':'saved'},headers=auth_headers)).json()['items']) == 1
@@ -79,3 +79,32 @@ async def test_expired_and_denied_oauth(client,settings):
     r = await client.get('/auth/spotify/callback',params={'state':'denied','error':'access_denied'})
     assert r.status_code == 200 and 'cancelled' in r.text
     assert (await client.get('/auth/spotify/callback',params={'state':'denied','code':'code'})).status_code == 400
+
+
+AUDIUS = dict(id='D7KyD', title='Night drive', duration=213, user={'name':'Neon Avenue'},
+              artwork={'480x480':'https://example.org/a.jpg'}, is_streamable=True)
+
+async def test_audius_catalogue_and_trimmed_music_post(client, auth_headers, monkeypatch):
+    from app.api.v1 import audius
+    async def fake(settings, path, params=None, ttl=600):
+        if path.startswith('tracks/trending') or path == 'tracks/search':
+            return {'data': [AUDIUS, dict(AUDIUS, id='gone', is_streamable=False)]}
+        assert path == 'tracks/D7KyD'
+        return {'data': AUDIUS}
+    monkeypatch.setattr(audius, 'audius_get', fake)
+    r = await client.get('/api/v1/music/tracks', headers=auth_headers)
+    assert r.status_code == 200, r.text
+    items = r.json()['items']
+    assert [t['id'] for t in items] == ['audius_D7KyD']
+    assert items[0]['url'].endswith('/music/audius/stream/D7KyD') and items[0]['duration_ms'] == 213000
+    assert (await client.get('/api/v1/music/tracks', params={'q': 'night'}, headers=auth_headers)).json()['items'][0]['title'] == 'Night drive'
+    assert (await client.put('/api/v1/music/saved', json={'id': 'audius_D7KyD'}, headers=auth_headers)).status_code == 200
+    # A post with only a song (no text, no photo) is allowed and keeps the trimmed part.
+    post = await client.post('/api/v1/social/posts', json={'music_id': 'audius_D7KyD', 'music_clip_start': 42.5,
+                                                           'music_clip_length': 30}, headers=auth_headers)
+    assert post.status_code == 201, post.text
+    song = (await client.get('/api/v1/music/content/post/' + post.json()['id'], headers=auth_headers)).json()
+    assert song['id'] == 'audius_D7KyD' and song['clip_start'] == 42.5 and song['clip_length'] == 30
+    empty = await client.post('/api/v1/social/posts', json={'text': ' '}, headers=auth_headers)
+    assert empty.status_code in (400, 422)
+    assert (await client.post('/api/v1/social/posts', json={'music_id': 'audius_../x'}, headers=auth_headers)).status_code == 422

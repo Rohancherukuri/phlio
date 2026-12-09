@@ -48,6 +48,7 @@ class PostCard extends ConsumerWidget {
   Widget _content(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(publicProfileProvider(post.authorId)).valueOrNull;
     final displayName = profile?['full_name'] as String? ?? authorName;
+    final song = ref.watch(contentSongProvider('post/${post.id}')).valueOrNull;
     // Plain photos (not Phlio Move route cards) share one frame.
     final photos = [
       for (final m in post.media)
@@ -58,7 +59,6 @@ class PostCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ContentSongBadge(kind: 'post', target: post.id),
           Row(
             children: [
               GestureDetector(
@@ -75,11 +75,31 @@ class PostCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    GestureDetector(
-                      onTap: () => context.push('/creator/${post.authorId}'),
-                      child:
-                          Text(displayName, style: PhlioTypography.bodyStrong),
-                    ),
+                    Row(children: [
+                      Flexible(
+                        child: GestureDetector(
+                          onTap: () => context.push('/creator/${post.authorId}'),
+                          child: Text(displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: PhlioTypography.bodyStrong),
+                        ),
+                      ),
+                      // Music posts name the artist, like Threads.
+                      if (song != null && '${song['artist'] ?? ''}'.isNotEmpty) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 4),
+                          child: Icon(Icons.chevron_right_rounded,
+                              size: 18, color: PhlioColors.textMuted),
+                        ),
+                        Flexible(
+                          child: Text('${song['artist']}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: PhlioTypography.bodyStrong),
+                        ),
+                      ],
+                    ]),
                     Text(timeago.format(post.createdAt),
                         style: PhlioTypography.caption),
                   ],
@@ -93,6 +113,7 @@ class PostCard extends ConsumerWidget {
             const SizedBox(height: PhlioSpacing.md),
             Text(post.text, style: PhlioTypography.bodyLarge),
           ],
+          ContentSongBadge(kind: 'post', target: post.id),
           PostPoll(id: post.id),
           // Photos: one full-width frame (a carousel for several), shaped
           // like the first photo within 4:5 … 1.91:1.

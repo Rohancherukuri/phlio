@@ -8,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+import '../widgets/reaction_burst.dart';
 import '../../design_system/widgets/phlio_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -614,16 +615,11 @@ class _SocialCommentsSheetState extends ConsumerState<SocialCommentsSheet> {
                         '😂'
                       ])
                         Expanded(
-                            child: IconButton(
-                                padding: EdgeInsets.zero,
-                                constraints:
-                                    const BoxConstraints(minHeight: 44),
-                                tooltip: 'Insert $emoji',
-                                onPressed:
-                                    sending ? null : () => insertEmoji(emoji),
-                                icon: Text(emoji,
-                                    textScaler: TextScaler.noScaling,
-                                    style: const TextStyle(fontSize: 25)))),
+                            child: EmojiPopButton(
+                                emoji: emoji,
+                                size: 25,
+                                enabled: !sending,
+                                onTap: () => insertEmoji(emoji))),
                     ])),
               // Avatar · [text · image · GIF] pill · gift (or send).
               Row(crossAxisAlignment: CrossAxisAlignment.center, children: [

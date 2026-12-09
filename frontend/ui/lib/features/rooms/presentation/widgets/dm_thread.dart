@@ -9,6 +9,7 @@ import 'package:phlio/shared/pay/payment_message.dart';
 import 'package:phlio/shared/appearance/appearance.dart';
 import 'package:phlio/shared/social/profile_share_card.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../../shared/widgets/reaction_burst.dart';
 import '../../../../design_system/widgets/phlio_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
@@ -134,6 +135,7 @@ class _DmThreadState extends ConsumerState<DmThread> {
   }
 
   Future<void> _react(String messageId, String value) async {
+    if (value.isNotEmpty) playReactionBurst(context, value);
     try {
       await ref
           .read(messagingApiProvider)

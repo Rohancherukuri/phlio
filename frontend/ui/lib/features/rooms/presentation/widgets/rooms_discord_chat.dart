@@ -14,6 +14,7 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import '../../../../shared/widgets/reaction_burst.dart';
 
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/network/api_client.dart';
@@ -261,6 +262,7 @@ Future<void> showDiscordMessageActions(
                 InkResponse(
                   onTap: () {
                     Navigator.pop(sheet);
+                    playReactionBurst(context, e);
                     onReact(e);
                   },
                   child: Container(

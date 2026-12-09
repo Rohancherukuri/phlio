@@ -22,11 +22,12 @@ class SocialService:
         self._core_engine = core_engine
 
     async def create_post(
-        self, *, author_id: str, text: str, media: list[MediaAttachment], tags: list[str]
+        self, *, author_id: str, text: str, media: list[MediaAttachment], tags: list[str],
+        has_music: bool = False,
     ) -> Post:
         text = text.strip()
-        if not text and not media:
-            raise ValidationAppError("A post needs text or media.")
+        if not text and not media and not has_music:
+            raise ValidationAppError("A post needs text, media or a song.")
         if len(text) > MAX_POST_LENGTH:
             raise ValidationAppError(f"Posts are limited to {MAX_POST_LENGTH} characters.")
 
@@ -41,7 +42,8 @@ class SocialService:
         logger.info("social.post_created post_id=%s author_id=%s", created.id, author_id)
         if self.graph:
             obj = await self.graph.register_object(
-                author_id, "social.post", created.id, text[:160] or "Media post"
+                author_id, "social.post", created.id,
+                text[:160] or ("Music post" if has_music and not media else "Media post")
             )
             await self.graph.action(author_id, obj["id"], "created", trusted=True)
         return created

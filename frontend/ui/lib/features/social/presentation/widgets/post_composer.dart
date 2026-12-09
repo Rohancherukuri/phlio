@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../app/config/app_config.dart';
 import '../../../../shared/music/song_picker.dart';
+import '../../../../shared/music/post_music.dart' show songClock;
 import '../../../../shared/giphy/giphy_picker.dart';
 import '../../../authentication/presentation/controllers/auth_controller.dart';
 import '../../../profile/presentation/controllers/avatar_controller.dart';
@@ -57,7 +58,7 @@ class _PostComposerState extends ConsumerState<PostComposer> {
   }
 
   void addPost() {
-    if (text.text.trim().isEmpty && media.isEmpty) return;
+    if (text.text.trim().isEmpty && media.isEmpty && song == null) return;
     setState(() {
       pendingPosts.add(currentDraft());
       text.clear();
@@ -201,32 +202,22 @@ class _PostComposerState extends ConsumerState<PostComposer> {
   }
 
   Future<void> music() async {
-    final source = await showModalBottomSheet<String>(
-        context: context,
-        builder: (c) => SafeArea(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ListTile(
-                  leading: const Icon(Icons.audio_file),
-                  title: const Text('From device'),
-                  onTap: () => Navigator.pop(c, 'local')),
-              ListTile(
-                  leading: const Icon(Icons.music_note),
-                  title: const Text('From Spotify'),
-                  onTap: () => Navigator.pop(c, 'spotify'))
-            ])));
-    if (!mounted || source == null) return;
+    final selected = await showSongPicker(context, allowDeviceAudio: true);
+    if (!mounted || selected == null) return;
     try {
-      if (source == 'local') {
+      if (selected['device_audio'] == true) {
         final picked = await FilePicker.pickFiles(
             type: FileType.custom,
             allowedExtensions: ['mp3', 'm4a', 'wav', 'ogg', 'aac', 'flac']);
         final path = picked?.files.single.path;
         if (path != null && mounted) await upload(path, audio: true);
       } else {
-        final selected = await showSongPicker(context);
-        if (selected == null || !mounted) return;
-        await ref.read(musicApiProvider).put('/music/selection',
-            data: {'id': selected['id'], 'context': 'post'});
+        await ref.read(musicApiProvider).put('/music/selection', data: {
+          'id': selected['id'],
+          'context': 'post',
+          if (selected['clip_start'] != null) 'clip_start': selected['clip_start'],
+          if (selected['clip_length'] != null) 'clip_length': selected['clip_length'],
+        });
         if (mounted) setState(() => song = selected);
       }
     } catch (e) {
@@ -239,7 +230,7 @@ class _PostComposerState extends ConsumerState<PostComposer> {
     try {
       // Move the active post into the queue once. Successfully published
       // entries are removed immediately so retrying a later failure is safe.
-      if (text.text.trim().isNotEmpty || media.isNotEmpty) {
+      if (text.text.trim().isNotEmpty || media.isNotEmpty || song != null) {
         pendingPosts.add(currentDraft());
         text.clear();
         media.clear();
@@ -247,7 +238,9 @@ class _PostComposerState extends ConsumerState<PostComposer> {
         poll = null;
       }
       pendingPosts.removeWhere((p) =>
-          (p['text'] as String).trim().isEmpty && (p['media'] as List).isEmpty);
+          (p['text'] as String).trim().isEmpty &&
+          (p['media'] as List).isEmpty &&
+          p['song'] == null);
       while (pendingPosts.isNotEmpty) {
         final draft = pendingPosts.first;
         await ref.read(musicApiProvider).post('/social/posts', data: {
@@ -255,6 +248,10 @@ class _PostComposerState extends ConsumerState<PostComposer> {
           'tags': <String>[],
           'media': draft['media'],
           if (draft['song'] != null) 'music_id': (draft['song'] as Map)['id'],
+          if ((draft['song'] as Map?)?['clip_start'] != null)
+            'music_clip_start': (draft['song'] as Map)['clip_start'],
+          if ((draft['song'] as Map?)?['clip_length'] != null)
+            'music_clip_length': (draft['song'] as Map)['clip_length'],
           if (draft['poll'] != null) 'poll': draft['poll'],
           if (profileOnly) 'profile_only': true,
         });
@@ -441,7 +438,8 @@ class _PostComposerState extends ConsumerState<PostComposer> {
                               onPressed: busy ||
                                       (pendingPosts.isEmpty &&
                                           text.text.trim().isEmpty &&
-                                          media.isEmpty)
+                                          media.isEmpty &&
+                                          song == null)
                                   ? null
                                   : post,
                               child: Text(busy
@@ -616,10 +614,12 @@ class _PostComposerState extends ConsumerState<PostComposer> {
                                                 Icons.music_note,
                                                 color: accent),
                                             title: Text('${song!['title']}'),
-                                            subtitle: Text(
-                                                song!['source'] == 'local'
-                                                    ? 'From device'
-                                                    : 'Spotify'),
+                                            subtitle: Text(song!['source'] ==
+                                                    'local'
+                                                ? 'From your phone'
+                                                : song!['clip_start'] != null
+                                                    ? '${song!['artist']} · ${songClock(song!['clip_start'] as num)}–${songClock((song!['clip_start'] as num) + ((song!['clip_length'] as num?) ?? 30))}'
+                                                    : '${song!['artist'] ?? ''}'),
                                             trailing: IconButton(
                                                 tooltip: 'Remove song',
                                                 onPressed: busy

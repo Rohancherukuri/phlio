@@ -23,6 +23,7 @@ import '../../design_system/widgets/phlio_card.dart';
 import '../content/content_surface.dart' show showEndpointShare;
 import '../content/mentions.dart';
 import 'package:flutter/services.dart';
+import '../widgets/reaction_burst.dart';
 import 'dart:async';
 import 'moment_features.dart' show showMomentSettings, showProfilePeek, viewedClock;
 
@@ -663,7 +664,9 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                       padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
                       child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
                         for (final e in const ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'])
-                          GestureDetector(
+                          EmojiPopButton(
+                            emoji: e,
+                            size: 27,
                             onTap: () {
                               final sel = _text.selection;
                               final at = sel.isValid ? sel.start : _text.text.length;
@@ -672,7 +675,6 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                                   text: _text.text.replaceRange(at, end, e),
                                   selection: TextSelection.collapsed(offset: at + e.length));
                             },
-                            child: Text(e, style: const TextStyle(fontSize: 27)),
                           ),
                       ]),
                     ),

@@ -120,7 +120,7 @@ class _NoteSongPickerState extends ConsumerState<_NoteSongPicker> {
   }
 
   Future<void> _spotify() async {
-    final song = await showSongPicker(context);
+    final song = await showSongPicker(context, source: 'spotify');
     if (song == null || !mounted) return;
     final url = '${song['url'] ?? ''}';
     if (song['source'] != 'spotify' || !url.startsWith('https://open.spotify.com/track/')) return;
