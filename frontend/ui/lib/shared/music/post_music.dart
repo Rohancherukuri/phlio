@@ -25,6 +25,17 @@ Color songTint(Map song) {
   return HSLColor.fromAHSL(1, (h % 360).toDouble(), .52, .27).toColor();
 }
 
+/// The song's cover. Audius covers come through Phlio's backend (their
+/// content-node hosts change and some networks block them), also for songs
+/// saved before the backend did this.
+String? songArtUrl(Map song) {
+  final id = '${song['id'] ?? ''}';
+  if (id.startsWith('audius_')) return '${AppConfig.apiBaseUrl}/music/audius/art/${id.substring(7)}';
+  final url = '${song['image_url'] ?? ''}';
+  if (url.isEmpty) return null;
+  return url.startsWith('http') ? url : AppConfig.mediaUrl(url);
+}
+
 /// A URL the app can play, or null for link-only songs (Spotify).
 String? playableSongUrl(Map song) {
   final url = '${song['url'] ?? ''}';
@@ -110,6 +121,11 @@ class PostMusicPlayer extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Stops if [k] is what's playing (e.g. its post was deleted).
+  Future<void> stopFor(String k) async {
+    if (key == k) await stop();
+  }
+
   Future<void> stop() async {
     if (song == null) return;
     song = null;
@@ -139,7 +155,7 @@ class PostMusicCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final player = PostMusicPlayer.instance;
-    final image = song['image_url'] as String?;
+    final image = songArtUrl(song);
     return AnimatedBuilder(
       animation: player,
       builder: (context, _) {
@@ -269,7 +285,7 @@ class _MiniBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = songTint(song);
-    final image = song['image_url'] as String?;
+    final image = songArtUrl(song);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: Material(

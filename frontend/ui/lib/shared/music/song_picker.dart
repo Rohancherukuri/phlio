@@ -447,7 +447,7 @@ class _SongPickerState extends ConsumerState<SongPicker> with WidgetsBindingObse
 
   Widget _selectionBar(Map song) {
     final tint = Color.lerp(songTint(song), Colors.black, .12)!;
-    final image = song['image_url'] as String?;
+    final image = songArtUrl(song);
     final canPlay = playableSongUrl(song) != null;
     return Material(
       color: tint,
@@ -629,7 +629,7 @@ class _SongRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ms = (song['duration_ms'] as num?)?.toInt() ?? 0;
-    final image = song['image_url'] as String?;
+    final image = songArtUrl(song);
     const accent = Color(0xFF9CC7FF);
     return Material(
       color: selected ? Colors.white.withValues(alpha: .07) : Colors.transparent,

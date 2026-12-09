@@ -97,6 +97,7 @@ async def test_audius_catalogue_and_trimmed_music_post(client, auth_headers, mon
     items = r.json()['items']
     assert [t['id'] for t in items] == ['audius_D7KyD']
     assert items[0]['url'].endswith('/music/audius/stream/D7KyD') and items[0]['duration_ms'] == 213000
+    assert items[0]['image_url'].endswith('/music/audius/art/D7KyD')
     assert (await client.get('/api/v1/music/tracks', params={'q': 'night'}, headers=auth_headers)).json()['items'][0]['title'] == 'Night drive'
     assert (await client.put('/api/v1/music/saved', json={'id': 'audius_D7KyD'}, headers=auth_headers)).status_code == 200
     # A post with only a song (no text, no photo) is allowed and keeps the trimmed part.
@@ -105,6 +106,34 @@ async def test_audius_catalogue_and_trimmed_music_post(client, auth_headers, mon
     assert post.status_code == 201, post.text
     song = (await client.get('/api/v1/music/content/post/' + post.json()['id'], headers=auth_headers)).json()
     assert song['id'] == 'audius_D7KyD' and song['clip_start'] == 42.5 and song['clip_length'] == 30
+    # The profile's Music filter: which of these posts carry a song.
+    plain = await client.post('/api/v1/social/posts', json={'text': 'no song'}, headers=auth_headers)
+    found = (await client.post('/api/v1/music/posts/lookup', json={'ids': [post.json()['id'], plain.json()['id'], 'pst_missing']},
+                               headers=auth_headers)).json()
+    assert list(found) == [post.json()['id']] and found[post.json()['id']]['title'] == 'Night drive'
     empty = await client.post('/api/v1/social/posts', json={'text': ' '}, headers=auth_headers)
     assert empty.status_code in (400, 422)
     assert (await client.post('/api/v1/social/posts', json={'music_id': 'audius_../x'}, headers=auth_headers)).status_code == 422
+
+
+async def test_audius_cover_is_served_from_a_working_mirror(client, monkeypatch):
+    from app.api.v1 import audius
+    track = dict(AUDIUS, artwork={'480x480': 'https://dead.example/content/cid/480x480.jpg',
+                                  'mirrors': ['https://dead.example', 'https://good.example']})
+    async def fake_get(settings, path, params=None, ttl=600):
+        return {'data': track}
+    seen = []
+    class Client:
+        async def get(self, url, **kwargs):
+            seen.append(url)
+            if url.startswith('https://good.example'):
+                return httpx.Response(200, content=b'jpeg-bytes', headers={'content-type': 'image/jpeg'})
+            raise httpx.ConnectError('down')
+    monkeypatch.setattr(audius, 'audius_get', fake_get)
+    monkeypatch.setattr(audius, '_client', lambda: Client())
+    audius._art.items.clear()
+    r = await client.get('/api/v1/music/audius/art/D7KyD')
+    assert r.status_code == 200 and r.content == b'jpeg-bytes' and r.headers['content-type'] == 'image/jpeg'
+    assert seen == ['https://dead.example/content/cid/480x480.jpg', 'https://good.example/content/cid/480x480.jpg']
+    assert (await client.get('/api/v1/music/audius/art/D7KyD')).status_code == 200 and len(seen) == 2  # cached
+    assert (await client.get('/api/v1/music/audius/art/bad!id')).status_code == 404

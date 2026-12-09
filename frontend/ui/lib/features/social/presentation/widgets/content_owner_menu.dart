@@ -8,6 +8,7 @@ import '../controllers/feed_controller.dart';
 import '../controllers/video_library.dart';
 import '../controllers/video_playback_controller.dart';
 import '../../../../shared/content/content_surface.dart';
+import '../../../../shared/music/post_music.dart' show PostMusicPlayer;
 import 'social_explore_videos_view.dart';
 
 class ContentOwnerMenu extends ConsumerWidget {
@@ -102,6 +103,8 @@ Future<void> editOrDeleteContent(BuildContext context, WidgetRef ref,
       final dio = getIt<ApiClient>().dio;
       if (action == 'delete') {
         await dio.delete('/social/manage/$id');
+        // A deleted music post takes its mini player with it.
+        await PostMusicPlayer.instance.stopFor('post/$id');
       } else {
         await dio.patch('/social/manage/$id', data: {'text': result});
       }

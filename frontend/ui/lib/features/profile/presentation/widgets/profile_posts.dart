@@ -21,6 +21,8 @@ import '../../../../shared/content/social_comments_sheet.dart' show showSocialCo
 import '../../../../shared/fact_checks/fact_checks.dart' show showFactCheckActions;
 import '../../../social/presentation/widgets/content_owner_menu.dart' show editOrDeleteContent;
 import '../../../../shared/moments/moment_features.dart' show setPostPinned, showPostQuickMenu;
+import '../../../../shared/music/song_picker.dart' show ContentSongBadge;
+import '../../../../shared/music/post_music.dart' show PostMiniPlayer;
 
 final publicProfileProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, String>((ref, id) async {
@@ -57,11 +59,22 @@ final profilePostsProvider = FutureProvider.autoDispose
   return posts;
 });
 
+/// Which of a profile's posts carry a song (for the Music filter).
+final profileMusicPostsProvider = FutureProvider.autoDispose.family<Set<String>, String>((ref, id) async {
+  final posts = await ref.watch(profilePostsProvider(id).future);
+  if (posts.isEmpty) return <String>{};
+  final res = await getIt<ApiClient>()
+      .dio
+      .post('/music/posts/lookup', data: {'ids': [for (final p in posts.take(300)) p.id]});
+  return {for (final k in (res.data as Map).keys) '$k'};
+});
+
 enum ProfilePostType {
   all('All', Icons.dashboard_outlined),
   articles('Articles', Icons.article_outlined),
   videos('Videos', Icons.videocam_outlined),
-  pics('Pics', Icons.photo_outlined);
+  pics('Pics', Icons.photo_outlined),
+  music('Music', Icons.music_note_outlined);
 
   const ProfilePostType(this.label, this.icon);
   final String label;
@@ -71,6 +84,7 @@ enum ProfilePostType {
         articles => post.media.isEmpty,
         videos => post.media.any((m) => m.kind == MediaKind.video),
         pics => post.media.any((m) => m.kind == MediaKind.image),
+        music => true, // narrowed by [profileMusicPostsProvider]
       };
 
   /// Which uploaded videos (Social → New video) belong under this filter.
@@ -127,6 +141,10 @@ class ProfilePosts extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(profilePostsProvider(author));
+    final musicIds = type == ProfilePostType.music ? ref.watch(profileMusicPostsProvider(author)) : null;
+    if (musicIds != null && musicIds.isLoading && !musicIds.hasValue) {
+      return const Center(child: CircularProgressIndicator());
+    }
     // Uploaded long-form videos sit with posts; clips have their own tab.
     final uploads =
         type.includesUploads ? ref.watch(socialVideoCatalogProvider) : null;
@@ -138,7 +156,10 @@ class ProfilePosts extends ConsumerWidget {
               icon: const Icon(Icons.refresh),
               label: const Text('Could not load posts. Retry'))),
       data: (all) {
-        final posts = all.where(type.matches).toList();
+        final posts = all
+            .where(type.matches)
+            .where((p) => musicIds == null || (musicIds.valueOrNull?.contains(p.id) ?? false))
+            .toList();
         final videos = uploads?.valueOrNull
                 ?.where((v) => v.creator == author && v.kind != 'clip')
                 .toList() ??
@@ -190,12 +211,16 @@ class ProfilePosts extends ConsumerWidget {
           for (final post in posts)
             if (!pins.contains(post.id)) (post.createdAt, _postCard(context, ref, post)),
         ]..sort((a, b) => b.$1.compareTo(a.$1));
-        return ListView(padding: const EdgeInsets.all(12), children: [
-          for (final card in pinned)
-            Padding(padding: const EdgeInsets.only(bottom: 12), child: card),
-          for (final entry in entries)
-            Padding(
-                padding: const EdgeInsets.only(bottom: 12), child: entry.$2),
+        return Stack(children: [
+          ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 100), children: [
+            for (final card in pinned)
+              Padding(padding: const EdgeInsets.only(bottom: 12), child: card),
+            for (final entry in entries)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 12), child: entry.$2),
+          ]),
+          // A post's song keeps playing in the floating mini player.
+          const Positioned(left: 0, right: 0, bottom: 0, child: PostMiniPlayer()),
         ]);
       },
     );
@@ -341,6 +366,7 @@ class ProfilePosts extends ConsumerWidget {
                         ]),
                       ),
                     if (post.text.isNotEmpty) Text(post.text, maxLines: preview ? 6 : null),
+                    ContentSongBadge(kind: 'post', target: post.id),
                     // Photos share one full-width frame, like the feed.
                     if (type != ProfilePostType.videos &&
                         post.media.any((m) => m.kind == MediaKind.image))

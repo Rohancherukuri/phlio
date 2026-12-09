@@ -36,7 +36,7 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from app.api.deps import get_container, get_current_user
 from app.infrastructure.security.guard import client_ip
@@ -191,6 +191,51 @@ async def audius_get(settings, path: str, params: dict[str, str] | None = None, 
         return body
     log.warning("audius.read_failed path=%s reason=%s", path, last)
     raise HTTPException(502, "Audius is not reachable right now.")
+
+
+_art = _TTLCache(300)
+_ART_SIZES = ("480x480", "150x150", "1000x1000")
+
+
+@router.get("/art/{track_id}")
+async def art(track_id: str, request: Request, size: str = "480x480", c=Depends(get_container)):
+    """A track's cover, served from Phlio.
+
+    Audius artwork lives on content nodes whose hosts come and go (and some
+    networks block them), so the app loads covers from here: the first
+    working copy among the track's artwork URLs and their mirrors, cached.
+    Public like ``/stream`` (image loaders can't send the session token).
+    """
+    if not _TRACK_ID.fullmatch(track_id) or size not in _ART_SIZES:
+        raise HTTPException(404, "Unknown track.")
+    key = f"{track_id}:{size}"
+    hit = _art.get(key)
+    if hit is None:
+        await c.cache.rate_limit(client_ip(request) or "?", "audius-art", 600)
+        data = (await audius_get(c.settings, f"tracks/{track_id}")).get("data")
+        artwork = data.get("artwork") if isinstance(data, dict) else None
+        if not isinstance(artwork, dict):
+            raise HTTPException(404, "No cover for this track.")
+        urls = [artwork.get(s) for s in (size, *_ART_SIZES)]
+        urls = [u for u in dict.fromkeys(urls) if isinstance(u, str) and u.startswith("https://")]
+        mirrors = [m.rstrip("/") for m in artwork.get("mirrors") or [] if isinstance(m, str) and m.startswith("https://")]
+        for u in list(urls):
+            path = "/" + u.split("://", 1)[1].split("/", 1)[-1]
+            urls += [m + path for m in mirrors if not u.startswith(m)]
+        for url in urls[:8]:
+            try:
+                res = await _client().get(url, follow_redirects=True)
+            except httpx.HTTPError:
+                continue
+            kind = res.headers.get("content-type", "")
+            if res.status_code == 200 and kind.startswith("image/") and len(res.content) <= 4_000_000:
+                hit = (res.content, kind)
+                _art.put(key, hit, 86_400)
+                break
+        if hit is None:
+            log.warning("audius.art_failed track=%s", track_id)
+            raise HTTPException(404, "Cover unavailable.")
+    return Response(hit[0], media_type=hit[1], headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.get("/{path:path}")

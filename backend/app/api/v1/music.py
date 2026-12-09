@@ -125,7 +125,8 @@ def audius_track(c, t):
     user = t.get('user') or {}
     return dict(id='audius_'+str(t['id']), title=t.get('title') or 'Untitled',
                 artist=user.get('name') or user.get('handle') or 'Audius artist',
-                image_url=art.get('480x480') or art.get('1000x1000') or art.get('150x150'),
+                # Served through Phlio (content-node hosts change and can be blocked).
+                image_url=f"{c.settings.api_v1_prefix}/music/audius/art/{t['id']}" if art else None,
                 duration_ms=int(t.get('duration') or 0)*1000, explicit=False,
                 url=f"{c.settings.api_v1_prefix}/music/audius/stream/{t['id']}", source='audius')
 
@@ -291,6 +292,28 @@ def attach_selection(c,uid,context,target,item):
     if item:
         with MusicStore(c.settings).db() as db:
             db.execute('INSERT OR REPLACE INTO music_selection VALUES (?,?,?,?)',(uid,context,target,json.dumps(item)))
+
+class PostIds(BaseModel):
+    ids: list[str] = Field(max_length=300)
+
+@router.post('/posts/lookup')
+async def post_songs(body: PostIds, user=Depends(get_current_user), c=Depends(get_container)):
+    """The songs on these posts ({post id: song}), for the profile's Music filter.
+    Only posts the person can open are answered."""
+    from app.api.v1.content import resolve
+    ids = [i for i in dict.fromkeys(body.ids) if isinstance(i, str) and 0 < len(i) <= 180]
+    if not ids: return {}
+    with MusicStore(c.settings).db() as db:
+        rows = db.execute(f"SELECT owner,target,payload FROM music_selection WHERE context='post' AND target IN ({','.join('?'*len(ids))})", ids).fetchall()
+    out = {}
+    for owner, target, payload in rows:
+        try:
+            obj = await resolve(c, user.id, 'social', target)
+        except HTTPException:
+            continue
+        if obj.get('owner') == owner and obj.get('object_type') == 'social.post':
+            out[target] = json.loads(payload)
+    return out
 
 @router.get('/content/{context}/{target}')
 async def content_selection(context:Literal['post','video','clip'],target:str,user=Depends(get_current_user),c=Depends(get_container)):
