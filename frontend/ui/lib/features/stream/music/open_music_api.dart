@@ -25,6 +25,7 @@ import '../../../core/network/api_client.dart';
 import 'music_library.dart' show formatDuration;
 import 'music_models.dart';
 import 'music_player.dart';
+import 'music_charts.dart';
 import 'music_ui.dart';
 import 'now_playing.dart';
 
@@ -273,6 +274,10 @@ class _DiscoverTabState extends ConsumerState<DiscoverTab> with AutomaticKeepAli
         await ref.read(audiusTrendingProvider(key).future).catchError((_) => <Track>[]);
       },
       child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+        // New & Hot banner and the chart covers (each a live Audius chart).
+        const NewAndHotBanner(),
+        const SectionLabel('Charts'),
+        const MusicChartsRow(),
         SizedBox(
           height: 52,
           child: ListView.separated(

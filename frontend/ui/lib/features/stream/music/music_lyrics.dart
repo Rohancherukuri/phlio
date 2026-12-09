@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/di/service_locator.dart';
+import '../../../core/network/api_client.dart';
 import 'music_models.dart';
 import 'music_player.dart';
 
@@ -57,7 +59,24 @@ final _lrclib = Dio(BaseOptions(
 ));
 
 /// Downloads lyrics (synced when available). Returns null when not found.
+/// Audius songs ask Phlio's song details first (LRCLIB matched on the
+/// server with the exact title, artist and length); everything else, or an
+/// older backend, asks LRCLIB directly.
 Future<String?> downloadLyrics(Track t) async {
+  if (t.isAudius && (t.ref ?? '').isNotEmpty) {
+    try {
+      final res = await getIt<ApiClient>().dio.get<dynamic>('/music/audius/details/${t.ref}');
+      final l = res.data is Map ? (res.data as Map)['lyrics'] : null;
+      if (l is Map) {
+        final synced = (l['synced'] as String?)?.trim();
+        final plain = (l['plain'] as String?)?.trim();
+        if (synced != null && synced.isNotEmpty) return synced;
+        if (plain != null && plain.isNotEmpty) return plain;
+      }
+    } catch (_) {
+      // Fall through to LRCLIB.
+    }
+  }
   try {
     final r = await _lrclib.get('/get', queryParameters: {
       'track_name': t.title,

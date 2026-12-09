@@ -9,6 +9,8 @@ import '../../features/social/presentation/controllers/video_playback_controller
 import 'content_surface.dart';
 import 'playlists_screen.dart' show showPlaylists;
 import 'stream_similar.dart' show StorySearchResults;
+import 'stream_art.dart';
+import 'stream_movie_art.dart';
 import '../../features/stream/anime/anime_screens.dart';
 import '../../features/stream/music/music_explore.dart';
 import '../../features/stream/music/music_home.dart';
@@ -173,8 +175,8 @@ class _StreamScreenState extends ConsumerState<StreamScreen> {
     }
   }
 
-  Widget artwork(Map item, {double? width, double? height}) => ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+  Widget artwork(Map item, {double? width, double? height, double radius = 12}) => ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
         child: phlioNetworkImage(
           AppConfig.mediaUrl(item['image_url'] as String? ?? ''),
           width: width,
@@ -198,10 +200,7 @@ class _StreamScreenState extends ConsumerState<StreamScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-          child: Text(
-            title,
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
-          ),
+          child: Text(title.toUpperCase(), style: stageFont(size: 28, weight: FontWeight.w900)),
         ),
         SizedBox(
           height: audio ? 335 : 400,
@@ -429,79 +428,35 @@ class _StreamScreenState extends ConsumerState<StreamScreen> {
                                         compact: true))
                               ])
                           else ...[
-                            if (items.isNotEmpty && !audioMode)
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  20,
-                                  20,
-                                  20,
-                                  0,
-                                ),
-                                child: Card(
-                                  clipBehavior: Clip.antiAlias,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      AspectRatio(
-                                        aspectRatio: 16 / 9,
-                                        child: artwork(items.first),
-                                      ),
-                                      Padding(
-                                        padding: const EdgeInsets.all(
-                                          16,
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              items.first['title'] as String,
-                                              style: const TextStyle(
-                                                fontSize: 24,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                            const SizedBox(
-                                              height: 8,
-                                            ),
-                                            Text(
-                                              items.first['description']
-                                                      as String? ??
-                                                  '',
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            const SizedBox(
-                                              height: 12,
-                                            ),
-                                            FilledButton.icon(
-                                              onPressed: () => open(
-                                                items.first,
-                                              ),
-                                              icon: const Icon(
-                                                Icons.play_arrow,
-                                              ),
-                                              label: Text(
-                                                (items.first['media_url']
-                                                                as String?)
-                                                            ?.isNotEmpty ==
-                                                        true
-                                                    ? 'View film'
-                                                    : 'View details',
-                                              ),
-                                            ),
-                                            const SizedBox(height: 8),
-                                            EngagementRow(
-                                                path:
-                                                    'stream/${items.first['ref']}'),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                            if (items.isNotEmpty && !audioMode) ...[
+                              FeatureBanner(
+                                labels: [
+                                  streamCategory(items.first) == 'Movies' ? 'Featured film' : 'Featured',
+                                  (items.first['media_url'] as String?)?.isNotEmpty == true
+                                      ? 'Watch free on Phlio'
+                                      : 'Details & viewing links',
+                                ],
+                                title: items.first['title'] as String,
+                                subtitle: items.first['description'] as String?,
+                                seed: 'movie/featured',
+                                height: 300,
+                                margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                                art: artwork(items.first, radius: 0),
+                                onPlay: () => open(items.first),
+                                onTap: () => open(items.first),
                               ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                                child: EngagementRow(path: 'stream/${items.first['ref']}'),
+                              ),
+                              // Top 10s, genre charts, Free and New & Now.
+                              if (category == 'All')
+                                MovieChartsRow(
+                                  charts: movieCharts(items),
+                                  poster: (item) => artwork(item, radius: 0),
+                                  open: open,
+                                ),
+                            ],
                             for (final name in categories.skip(1))
                               shelf(
                                 name,

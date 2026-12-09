@@ -22,6 +22,7 @@ import 'music_player.dart';
 import 'open_music_api.dart' show openAudiusArtist;
 import 'phlio_code_sheet.dart';
 import 'similar_songs.dart' show openSimilarSongs;
+import 'song_details.dart' show openSongDetails;
 import 'package:phlio/core/network/media_cache.dart';
 
 // -- theme -------------------------------------------------------------------------
@@ -494,7 +495,7 @@ Future<void> showSongMenu(BuildContext context, WidgetRef ref, Track t, {VoidCal
             _menu(sheet, Icons.auto_awesome_rounded, 'Similar songs', () => openSimilarSongs(context, t)),
           if (t.isAudius && (t.artistId ?? '').isNotEmpty)
             _menu(sheet, Icons.person_search_rounded, 'Go to artist', () => openAudiusArtist(context, t.artistId!)),
-          _menu(sheet, Icons.info_outline_rounded, 'Details', () => _details(context, t, store)),
+          _menu(sheet, Icons.info_outline_rounded, 'Song info', () => openSongDetails(context, t)),
           if (!t.isDevice && t.ref != null)
             _menu(sheet, Icons.ios_share_rounded, 'Share', () => SharePlus.instance.share(ShareParams(text: '${t.title} · ${t.artist} on Phlio Stream'))),
         ]),
@@ -511,36 +512,6 @@ Widget _menu(BuildContext sheet, IconData icon, String label, VoidCallback actio
         action();
       },
     );
-
-void _details(BuildContext context, Track t, MusicStore store) {
-  showDialog<void>(
-    context: context,
-    builder: (d) => AlertDialog(
-      title: Text(t.title),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        for (final (k, v) in [
-          ('Artist', t.artist),
-          ('Album', t.album),
-          ('Genre', t.genre),
-          ('Year', t.year?.toString() ?? '—'),
-          ('Length', t.durationMs > 0 ? formatDuration(t.duration) : '—'),
-          ('Source', t.isDevice ? 'This device' : t.isAudius ? 'Audius' : 'Phlio Stream'),
-          if (t.plays != null) ('Audius plays', '${t.plays}'),
-          ('Location', t.isDevice ? t.uri : t.folder),
-          ('Plays', '${store.playCounts[t.id] ?? 0}'),
-        ])
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Text.rich(TextSpan(children: [
-              TextSpan(text: '$k  ', style: const TextStyle(fontWeight: FontWeight.w800)),
-              TextSpan(text: v),
-            ])),
-          ),
-      ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Close'))],
-    ),
-  );
-}
 
 /// Sheet to add [tracks] to an existing playlist or a new one.
 Future<void> addToPlaylistSheet(BuildContext context, WidgetRef ref, List<Track> tracks) async {

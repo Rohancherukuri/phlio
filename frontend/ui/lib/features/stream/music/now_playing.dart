@@ -1,6 +1,6 @@
 // Phlio Stream · Music — Now playing, with Retro's switchable player themes
 // (Normal, Fit, Flat, Color, Material, Classic, Adaptive, Blur, Tiny, Peek,
-// plus Card, Gradient and Circle), the album-cover carousel, synced lyrics
+// plus Card, Gradient, Circle and Label), the album-cover carousel, synced lyrics
 // (over or replacing the cover), the reorderable queue, sleep timer, volume,
 // playback speed and driving mode. Shader backdrop: retro_glow.frag.
 
@@ -22,6 +22,8 @@ import 'music_player.dart';
 import 'music_ui.dart';
 import 'open_music_api.dart' show openAudiusArtist;
 import 'phlio_code_sheet.dart';
+import 'song_details.dart';
+import '../../../shared/content/stream_art.dart';
 import 'package:phlio/core/network/media_cache.dart';
 
 /// Slides the now-playing screen up from the bottom.
@@ -121,7 +123,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> with Single
 
   bool _lightText(NowPlayingStyle s, RetroPalette pal, ArtColors c) => switch (s) {
         NowPlayingStyle.color => c.onPrimary == Colors.white,
-        NowPlayingStyle.blur || NowPlayingStyle.classic || NowPlayingStyle.gradient => true,
+        NowPlayingStyle.blur || NowPlayingStyle.classic || NowPlayingStyle.gradient || NowPlayingStyle.label => true,
         _ => pal.dark,
       };
 
@@ -624,6 +626,57 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> with Single
             ]),
           ),
         );
+      case NowPlayingStyle.label:
+        // Full-bleed artwork with black caption boxes and a waveform.
+        return Stack(fit: StackFit.expand, children: [
+          Artwork(track: t, radius: 0),
+          const ColoredBox(color: Color(0x59000000)),
+          if (lyrics)
+            ColoredBox(
+              color: Colors.black.withValues(alpha: .6),
+              child: SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(8, 150, 8, tight ? 230.0 : 290.0),
+                  child: SyncedLyricsView(track: t, color: Colors.white, compact: true),
+                ),
+              ),
+            ),
+          Column(children: [
+            _topBar(Colors.white),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: LabelStack([
+                  LabelBox(t.title, size: tight ? 22.0 : 27.0, weight: FontWeight.w800, maxLines: 2),
+                  LabelBox(t.artist, size: 15, weight: FontWeight.w600),
+                ]),
+              ),
+            ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: GestureDetector(
+                  onTap: () => openSongDetails(context, t),
+                  child: const LabelBox('Behind this track  \u203a', size: 13, weight: FontWeight.w700),
+                ),
+              ),
+            ),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: _labelWave(player, t)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 4, 22, 10),
+              child: SafeArea(
+                top: false,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  _controls(player, Colors.white, _labelAccent, play: tight ? 58.0 : 70.0, filled: false),
+                  _extras(player, Colors.white, _labelAccent),
+                ]),
+              ),
+            ),
+          ]),
+        ]);
       case NowPlayingStyle.circle:
         return Stack(fit: StackFit.expand, children: [
           RetroGlow(colors: c, energy: energy, light: !pal.dark),
@@ -657,6 +710,27 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> with Single
     // ignore: dead_code
     return const SizedBox.shrink();
   }
+
+  /// Waveform seek bar with a black time box (Label theme).
+  Widget _labelWave(MusicPlayer player, Track t) => StreamBuilder<Duration>(
+        stream: player.positionStream,
+        builder: (_, snap) {
+          final pos = snap.data ?? Duration.zero;
+          final dur = player.duration;
+          final f = dur.inMilliseconds <= 0 ? 0.0 : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            StreamWaveform(
+              seed: t.id,
+              progress: f,
+              height: _height < 640 ? 44 : 60,
+              played: _labelAccent,
+              onSeek: (v) => player.seek(dur * v),
+            ),
+            const SizedBox(height: 4),
+            LabelBox('${formatDuration(pos)} / ${formatDuration(dur)}', size: 11, weight: FontWeight.w600),
+          ]);
+        },
+      );
 
   // -- sheets ----------------------------------------------------------------------------
 
@@ -760,6 +834,15 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> with Single
               ),
               if (t != null) ...[
                 ListTile(
+                  leading: const Icon(Icons.info_outline_rounded),
+                  title: const Text('Song info'),
+                  subtitle: const Text('Lyrics, credits, stats and release details'),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    openSongDetails(context, t);
+                  },
+                ),
+                ListTile(
                   leading: const Icon(Icons.library_add_rounded),
                   title: const Text('Add to playlist…'),
                   onTap: () {
@@ -810,6 +893,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> with Single
     );
   }
 }
+
+/// Waveform progress colour in the Label theme (Foxy peach).
+const _labelAccent = Color(0xFFFFB58F);
 
 /// Record grooves and label drawn over the cover in the Circle theme.
 class _VinylPainter extends CustomPainter {

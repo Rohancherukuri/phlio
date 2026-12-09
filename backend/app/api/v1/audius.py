@@ -29,6 +29,7 @@ Endpoints (all under ``/api/v1/music/audius``):
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -236,6 +237,78 @@ async def art(track_id: str, request: Request, size: str = "480x480", c=Depends(
             log.warning("audius.art_failed track=%s", track_id)
             raise HTTPException(404, "Cover unavailable.")
     return Response(hit[0], media_type=hit[1], headers={"Cache-Control": "public, max-age=604800"})
+
+
+def _count(value: Any) -> int | None:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _text(value: Any, limit: int = 2000) -> str | None:
+    return value.strip()[:limit] if isinstance(value, str) and value.strip() else None
+
+
+@router.get("/details/{track_id}")
+async def details(track_id: str, user=Depends(get_current_user), c=Depends(get_container)):
+    """Everything Phlio knows about one Audius track, from open sources.
+
+    Audius (catalogue, stats, artist), LRCLIB (synced and plain lyrics) and
+    MusicBrainz (release, label, ISRC, tags). Lyrics and MusicBrainz are
+    looked up in parallel with short timeouts; if either is down the rest is
+    still returned.
+    """
+    from app.domains.stream.lyrics import lyrics_record
+    from app.domains.stream.musicbrainz import recording_for
+
+    if not _TRACK_ID.fullmatch(track_id):
+        raise HTTPException(404, "Unknown track.")
+    await c.cache.rate_limit(user.id, "audius-details", 60)
+    t = (await audius_get(c.settings, f"tracks/{track_id}")).get("data")
+    if not isinstance(t, dict):
+        raise HTTPException(404, "Not found on Audius.")
+    u = t.get("user") if isinstance(t.get("user"), dict) else {}
+    title = _text(t.get("title"), 200) or "Untitled"
+    artist = _text(u.get("name"), 200) or _text(u.get("handle"), 200) or ""
+    duration = _count(t.get("duration"))
+    lyrics, recording = await asyncio.gather(
+        lyrics_record(c.settings.lrclib_url, title, artist, duration),
+        recording_for(title, artist, duration),
+        return_exceptions=True)
+    tags = [x.strip() for x in str(t.get("tags") or "").split(",") if x.strip()][:12]
+    pic = u.get("profile_picture") if isinstance(u.get("profile_picture"), dict) else {}
+    permalink = _text(t.get("permalink"), 300)
+    return JSONResponse({
+        "id": f"audius_{track_id}",
+        "title": title,
+        "artist": {
+            "id": _text(u.get("id"), 40),
+            "name": artist,
+            "handle": _text(u.get("handle"), 60),
+            "verified": u.get("is_verified") is True,
+            "followers": _count(u.get("follower_count")),
+            "tracks": _count(u.get("track_count")),
+            "location": _text(u.get("location"), 120),
+            "bio": _text(u.get("bio"), 600),
+            "picture": next((pic[k] for k in ("480x480", "150x150", "1000x1000")
+                             if isinstance(pic.get(k), str) and pic[k].startswith("https://")), None),
+        },
+        "genre": _text(t.get("genre"), 60),
+        "mood": _text(t.get("mood"), 60),
+        "tags": tags,
+        "description": _text(t.get("description")),
+        "release_date": _text(t.get("release_date"), 40),
+        "duration": duration,
+        "bpm": t.get("bpm") if isinstance(t.get("bpm"), (int, float)) and not isinstance(t.get("bpm"), bool) else None,
+        "key": _text(t.get("musical_key"), 20),
+        "isrc": _text(t.get("isrc"), 20),
+        "license": _text(t.get("license"), 120),
+        "stats": {k: _count(t.get(f"{k}_count")) for k in ("play", "favorite", "repost", "comment")},
+        "art_url": f"{c.settings.api_v1_prefix}/music/audius/art/{track_id}" if t.get("artwork") else None,
+        "stream_url": f"{c.settings.api_v1_prefix}/music/audius/stream/{track_id}",
+        "audius_url": f"https://audius.co{permalink}" if permalink and permalink.startswith("/") else None,
+        "lyrics": lyrics if isinstance(lyrics, dict) else None,
+        "recording": recording if isinstance(recording, dict) else None,
+        "sources": ["Audius", "LRCLIB", "MusicBrainz"],
+    }, headers={"Cache-Control": "private, max-age=300"})
 
 
 @router.get("/{path:path}")

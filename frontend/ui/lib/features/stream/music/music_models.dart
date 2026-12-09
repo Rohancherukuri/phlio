@@ -164,7 +164,7 @@ class Playlist {
 enum MusicTheme { white, dark, black }
 
 /// Now-playing themes (Retro's 10 + Card, Gradient, Circle).
-enum NowPlayingStyle { normal, fit, flat, color, material, classic, adaptive, blur, tiny, peek, card, gradient, circle }
+enum NowPlayingStyle { normal, fit, flat, color, material, classic, adaptive, blur, tiny, peek, card, gradient, circle, label }
 
 /// Display names for the now-playing themes, in menu order.
 const nowPlayingStyleNames = {
@@ -181,6 +181,7 @@ const nowPlayingStyleNames = {
   NowPlayingStyle.card: 'Card',
   NowPlayingStyle.gradient: 'Gradient',
   NowPlayingStyle.circle: 'Circle',
+  NowPlayingStyle.label: 'Label',
 };
 
 /// Every music preference (theme, now-playing style, filters, volume…),

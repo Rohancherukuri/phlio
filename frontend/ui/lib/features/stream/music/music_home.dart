@@ -24,6 +24,7 @@ import 'music_ui.dart';
 import 'now_playing.dart';
 import 'open_music_api.dart';
 import 'phlio_code_sheet.dart';
+import '../../../shared/content/stream_art.dart';
 
 /// Music Home (Stream → headphones): profile line, search bar with the code
 /// scanner, and the library tabs. The mini player is docked at the bottom.
@@ -183,6 +184,17 @@ class _RetroMusicHomeState extends ConsumerState<RetroMusicHome> with SingleTick
     final fresh = [...online]..shuffle(math.Random(DateTime.now().day + 7));
     final mix = mixTracks(suggestions.take(12).toList(), fresh.take(12).toList());
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      if (smart.recentlyPlayed.isNotEmpty)
+        FeatureBanner(
+          labels: ['Recently played', '${smart.recentlyPlayed.length} tracks'],
+          title: smart.recentlyPlayed.first.title,
+          subtitle: smart.recentlyPlayed.first.artist,
+          seed: 'recently-played',
+          height: 210,
+          art: Artwork(track: smart.recentlyPlayed.first, radius: 0),
+          onPlay: () => _play(smart.recentlyPlayed),
+          onTap: () => _openList('Recently played', smart.recentlyPlayed, smartName: 'Recently played'),
+        ),
       GridView.count(
         crossAxisCount: 2,
         shrinkWrap: true,

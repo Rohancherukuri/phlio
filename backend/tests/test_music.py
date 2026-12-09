@@ -137,3 +137,76 @@ async def test_audius_cover_is_served_from_a_working_mirror(client, monkeypatch)
     assert seen == ['https://dead.example/content/cid/480x480.jpg', 'https://good.example/content/cid/480x480.jpg']
     assert (await client.get('/api/v1/music/audius/art/D7KyD')).status_code == 200 and len(seen) == 2  # cached
     assert (await client.get('/api/v1/music/audius/art/bad!id')).status_code == 404
+
+
+async def test_song_details_merge_audius_lyrics_and_musicbrainz(client, auth_headers, monkeypatch):
+    from app.api.v1 import audius
+    from app.domains.stream import lyrics, musicbrainz
+    track = dict(AUDIUS, genre='Electronic', mood='Energizing', tags='synthwave,night', bpm=118.0,
+                 musical_key='A minor', play_count=4200, favorite_count=310, permalink='/neon/night-drive',
+                 user={'id': 'u1', 'name': 'Neon Avenue', 'handle': 'neon', 'is_verified': True, 'follower_count': 90})
+    async def fake_get(settings, path, params=None, ttl=600):
+        assert path == 'tracks/D7KyD'
+        return {'data': track}
+    async def fake_lyrics(base, title, artist, duration=None):
+        assert (title, artist, duration) == ('Night drive', 'Neon Avenue', 213)
+        return {'synced': '[00:01.00] Lights on', 'plain': 'Lights on', 'instrumental': False, 'source': 'LRCLIB'}
+    async def fake_mb(title, artist, duration_s=None):
+        raise httpx.ConnectError('down')  # enrichment failing must not break details
+    monkeypatch.setattr(audius, 'audius_get', fake_get)
+    monkeypatch.setattr(lyrics, 'lyrics_record', fake_lyrics)
+    monkeypatch.setattr(musicbrainz, 'recording_for', fake_mb)
+    r = await client.get('/api/v1/music/audius/details/D7KyD', headers=auth_headers)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d['id'] == 'audius_D7KyD' and d['genre'] == 'Electronic' and d['tags'] == ['synthwave', 'night']
+    assert d['bpm'] == 118.0 and d['key'] == 'A minor' and d['stats']['play'] == 4200
+    assert d['artist']['verified'] is True and d['audius_url'] == 'https://audius.co/neon/night-drive'
+    assert d['lyrics']['synced'].startswith('[00:01') and d['recording'] is None
+    assert d['art_url'].endswith('/music/audius/art/D7KyD')
+    assert (await client.get('/api/v1/music/audius/details/D7KyD')).status_code == 401
+    assert (await client.get('/api/v1/music/audius/details/bad!', headers=auth_headers)).status_code == 404
+
+
+async def test_lyrics_record_prefers_matching_synced_entry(monkeypatch):
+    from app.domains.stream import lyrics
+    calls = []
+    class Client:
+        async def get(self, path, params=None):
+            calls.append(path)
+            if path == '/api/get':
+                return httpx.Response(404, json={})
+            return httpx.Response(200, json=[
+                {'id': 1, 'trackName': 'Other', 'artistName': 'Someone', 'plainLyrics': 'x'},
+                {'id': 2, 'trackName': 'Night Drive', 'artistName': 'Neon Avenue', 'plainLyrics': 'p'},
+                {'id': 3, 'trackName': 'Night Drive (Edit)', 'artistName': 'Neon Avenue',
+                 'plainLyrics': 'p', 'syncedLyrics': '[00:01.00] p'}])
+    monkeypatch.setattr(lyrics, '_client', lambda base: Client())
+    lyrics._records.clear()
+    rec = await lyrics.lyrics_record('https://lrclib.net', 'Night drive', 'Neon Avenue', 213)
+    assert rec['synced'] == '[00:01.00] p' and rec['source'] == 'LRCLIB'
+    assert calls == ['/api/get', '/api/search']
+    await lyrics.lyrics_record('https://lrclib.net', 'Night drive', 'Neon Avenue', 213)
+    assert len(calls) == 2  # cached
+
+
+async def test_musicbrainz_picks_matching_recording(monkeypatch):
+    from app.domains.stream import musicbrainz as mb
+    rows = {'recordings': [
+        {'id': 'r0', 'score': 99, 'title': 'Night Drive', 'length': 400000, 'artist-credit': [{'name': 'Neon Avenue'}]},
+        {'id': 'r1', 'score': 95, 'title': 'Night Drive', 'length': 212000, 'first-release-date': '2021-05-01',
+         'artist-credit': [{'name': 'Neon Avenue'}], 'isrcs': ['USX9P2100001'],
+         'tags': [{'name': 'synthwave', 'count': 3}, {'name': 'electronic', 'count': 5}],
+         'releases': [{'id': 'rel', 'title': 'Afterglow', 'status': 'Official', 'date': '2021-05-01',
+                       'country': 'US', 'release-group': {'primary-type': 'Album'},
+                       'label-info': [{'label': {'name': 'Night Label'}}]}]}]}
+    class Client:
+        async def get(self, url, params=None):
+            return httpx.Response(200, json=rows, request=httpx.Request('GET', url))
+    monkeypatch.setattr(mb, '_client', lambda: Client())
+    monkeypatch.setattr(mb, '_last', 0.0)
+    mb._cache.clear()
+    rec = await mb.recording_for('Night drive', 'Neon Avenue', 213)
+    assert rec['mbid'] == 'r1' and rec['album'] == 'Afterglow' and rec['label'] == 'Night Label'
+    assert rec['tags'] == ['electronic', 'synthwave'] and rec['isrcs'] == ['USX9P2100001']
+    assert rec['cover_url'] == 'https://coverartarchive.org/release/rel/front-500'
