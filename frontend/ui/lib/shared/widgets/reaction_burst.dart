@@ -228,7 +228,7 @@ class _ReactionBurstState extends State<ReactionBurst> with SingleTickerProvider
             left: x - p.size / 2,
             top: y - p.size / 2,
             child: Opacity(
-              opacity: (q < .7 ? 1 : (1 - q) / .3).clamp(0.0, 1.0),
+              opacity: (q < .7 ? 1.0 : (1 - q) / .3).clamp(0.0, 1.0),
               child: Transform.rotate(
                 angle: p.spin * q,
                 child: Transform.scale(scale: .35 + .65 * Curves.easeOutBack.transform(math.min(1.0, q * 2.2)), child: _emoji(p.size)),
