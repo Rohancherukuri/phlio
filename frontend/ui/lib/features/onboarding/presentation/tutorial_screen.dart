@@ -25,6 +25,7 @@ import '../../../shared/pay/phlio_currency.dart';
 import '../../../shared/social/discover_people.dart' show EarthGridIcon;
 import '../../authentication/presentation/controllers/auth_controller.dart';
 import 'widgets/onboarding_kit.dart';
+import '../../../shared/voice/on_device_whisper.dart';
 
 /// Remembers (per account, on this device) that the tour was seen.
 abstract final class PhlioTour {
@@ -223,6 +224,8 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen>
   Future<void> _done() async {
     final id = ref.read(authControllerProvider).valueOrNull?.id;
     if (id != null) await PhlioTour.markSeen(id);
+    // Onboarding done: fetch the on-device voice typing model in the background.
+    OnDeviceWhisper.instance.prepare();
     if (!mounted) return;
     if (context.canPop()) {
       context.pop();

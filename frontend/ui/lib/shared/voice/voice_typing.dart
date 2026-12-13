@@ -2,7 +2,9 @@
 // keyboard is up, a small mic button floats above it. Tap it, speak, tap
 // again, and your words are typed into the field you were in, at the cursor.
 //
-// The clip is recorded on the phone and transcribed by Phlio's backend
+// On phones the clip is transcribed on the device by Whisper (sherpa-onnx,
+// int8, see on_device_whisper.dart), downloaded in the background after
+// onboarding. Until it's ready (and on desktop) it goes to Phlio's backend
 // (`POST /voice/transcribe`: Whisper running on the server, or an
 // OpenAI-compatible API if one is configured). The button is placed once, in
 // the app's root builder, so every TextField in the app gets it.
@@ -24,6 +26,8 @@ import 'package:record/record.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/network/api_client.dart';
 import '../../features/authentication/presentation/controllers/auth_controller.dart';
+import '../../features/onboarding/presentation/tutorial_screen.dart' show PhlioTour;
+import 'on_device_whisper.dart';
 
 /// Languages offered for voice typing (null = detect automatically).
 const voiceTypingLanguages = <(String?, String)>[
@@ -71,6 +75,8 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
   double _level = 0; // 0..1 loudness for the meter
   String? _path;
   bool _warmed = false; // asked the server to load the speech model
+  bool _local = false; // this clip is transcribed on the phone
+  String? _preparedFor; // account the model download was started for
 
   static const _maxSeconds = 120;
 
@@ -78,11 +84,13 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_onFocus);
+    OnDeviceWhisper.instance.addListener(_onFocus);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_onFocus);
+    OnDeviceWhisper.instance.removeListener(_onFocus);
     _ticker?.cancel();
     _levels?.cancel();
     _recorder.dispose();
@@ -114,16 +122,26 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
         return;
       }
       final dir = await Directory.systemTemp.createTemp('phlio_voice_');
-      _path = '${dir.path}/dictation.m4a';
+      // On-device Whisper reads 16 kHz WAV; the server takes compact AAC.
+      _local = OnDeviceWhisper.instance.ready;
+      _path = '${dir.path}/dictation.${_local ? 'wav' : 'm4a'}';
       await _recorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.aacLc,
-          sampleRate: 16000,
-          numChannels: 1,
-          bitRate: 64000,
-          noiseSuppress: true,
-          echoCancel: true,
-        ),
+        _local
+            ? const RecordConfig(
+                encoder: AudioEncoder.wav,
+                sampleRate: 16000,
+                numChannels: 1,
+                noiseSuppress: true,
+                echoCancel: true,
+              )
+            : const RecordConfig(
+                encoder: AudioEncoder.aacLc,
+                sampleRate: 16000,
+                numChannels: 1,
+                bitRate: 64000,
+                noiseSuppress: true,
+                echoCancel: true,
+              ),
         path: _path!,
       );
     } catch (_) {
@@ -181,10 +199,24 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
     try {
       if (path == null || _clock.elapsedMilliseconds < 400) return;
       final language = ref.read(voiceTypingSettingsProvider).language;
+      if (_local) {
+        // On the phone: no network, nothing leaves the device.
+        try {
+          final text = _tidy(await OnDeviceWhisper.instance.transcribe(path, language: language));
+          if (text.isEmpty) {
+            _say("Didn't catch that. Try again a little closer to the mic.");
+          } else {
+            _insert(text);
+          }
+          return;
+        } catch (e) {
+          debugPrint('On-device Whisper failed: $e; using the server');
+        }
+      }
       final res = await getIt<ApiClient>().dio.post<dynamic>(
             '/voice/transcribe',
             data: FormData.fromMap({
-              'audio': await MultipartFile.fromFile(path, filename: 'dictation.m4a'),
+              'audio': await MultipartFile.fromFile(path, filename: _local ? 'dictation.wav' : 'dictation.m4a'),
               if (language != null) 'language': language,
             }),
             options: Options(receiveTimeout: const Duration(seconds: 120), sendTimeout: const Duration(seconds: 60)),
@@ -201,15 +233,15 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
       final detail = e.response?.data is Map ? '${(e.response!.data as Map)['detail'] ?? ''}' : '';
       if (code == 404) {
         // An older backend without /voice/transcribe answers FastAPI's "Not Found".
-        _say('Voice typing needs the updated Phlio server. Restart the backend and try again.');
+        _sayFail('Voice typing needs the updated Phlio server. Restart the backend and try again.');
       } else if (detail.isNotEmpty) {
-        _say(detail);
+        _sayFail(detail);
       } else if (e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.sendTimeout) {
-        _say('The server is still loading its speech model. Try again in a minute.');
+        _sayFail('The server is still loading its speech model. Try again in a minute.');
       } else if (e.type == DioExceptionType.connectionError || e.type == DioExceptionType.connectionTimeout) {
-        _say("Can't reach the Phlio server.");
+        _sayFail("Can't reach the Phlio server.");
       } else {
-        _say('Voice typing failed${code == null ? '' : ' (server error $code)'}. Check the backend log.');
+        _sayFail('Voice typing failed${code == null ? '' : ' (server error $code)'}. Check the backend log.');
       }
     } catch (e) {
       debugPrint('Voice typing failed: $e');
@@ -248,6 +280,28 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
     );
   }
 
+  /// Whisper prints these on silence.
+  String _tidy(String text) {
+    final t = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).join(' ');
+    const noise = {'', 'you', 'thank you', 'thanks for watching', 'bye'};
+    return noise.contains(t.toLowerCase().replaceAll(RegExp(r'[ .!]+$'), '')) ? '' : t;
+  }
+
+  void _sayFail(String message) {
+    final p = OnDeviceWhisper.instance.progress;
+    _say(p == null
+        ? message
+        : '$message The on-device model is downloading (${(p * 100).round()}%); then voice typing works offline.');
+  }
+
+  String _modelStatus(WhisperModelSize m) {
+    final w = OnDeviceWhisper.instance;
+    if (w.size != m) return 'Tap to switch';
+    if (w.ready) return 'Ready · works offline';
+    if (w.progress != null) return 'Downloading ${(w.progress! * 100).round()}%';
+    return w.error ?? 'Downloads in the background';
+  }
+
   void _say(String message) {
     if (!mounted) return;
     final target = _target;
@@ -279,6 +333,17 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
               onTap: () => Navigator.pop(sheet, 'lang:${code ?? ''}'),
             ),
           const Divider(),
+          if (OnDeviceWhisper.supported)
+            for (final m in WhisperModelSize.values)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.offline_bolt_outlined),
+                title: Text('On-device ${m.label} · Whisper ${m.name} (~${m.megabytes} MB)'),
+                subtitle: Text(_modelStatus(m)),
+                trailing: OnDeviceWhisper.instance.size == m ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.pop(sheet, 'model:${m.name}'),
+              ),
+          if (OnDeviceWhisper.supported) const Divider(),
           ListTile(
             leading: const Icon(Icons.mic_off_outlined),
             title: const Text('Hide voice typing'),
@@ -289,6 +354,10 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
       ),
     );
     if (choice == null || !mounted) return;
+    if (choice.startsWith('model:')) {
+      OnDeviceWhisper.instance.choose(WhisperModelSize.values.byName(choice.substring(6)));
+      return;
+    }
     setState(() {
       if (choice == 'hide') {
         s.hidden = true;
@@ -301,7 +370,15 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
 
   @override
   Widget build(BuildContext context) {
-    final signedIn = ref.watch(authControllerProvider.select((v) => v.valueOrNull != null));
+    final userId = ref.watch(authControllerProvider.select((v) => v.valueOrNull?.id));
+    final signedIn = userId != null;
+    if (userId != null && _preparedFor != userId) {
+      // After onboarding, fetch the on-device model in the background.
+      _preparedFor = userId;
+      PhlioTour.seen(userId).then((seen) {
+        if (seen) OnDeviceWhisper.instance.prepare();
+      });
+    }
     final s = ref.watch(voiceTypingSettingsProvider);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final screen = MediaQuery.sizeOf(context);
@@ -365,7 +442,25 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
             child: working
                 ? const SizedBox(
                     width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Color(0xFF15151F)))
-                : const SizedBox(width: 26, height: 24, child: CustomPaint(painter: _WaveGlyph(Color(0xFF15151F)))),
+                : Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                    const SizedBox(width: 26, height: 24, child: CustomPaint(painter: _WaveGlyph(Color(0xFF15151F)))),
+                    // The on-device model downloading in the background.
+                    if (OnDeviceWhisper.instance.progress != null)
+                      Positioned(
+                        left: -4,
+                        right: -4,
+                        bottom: -10,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: OnDeviceWhisper.instance.progress,
+                            minHeight: 2.5,
+                            color: const Color(0xFF15151F),
+                            backgroundColor: const Color(0x3315151F),
+                          ),
+                        ),
+                      ),
+                  ]),
           ),
         ),
       ),
