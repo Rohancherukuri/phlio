@@ -194,6 +194,11 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
         _insert(text);
       }
     } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        // An older backend without /voice/transcribe answers FastAPI's "Not Found".
+        _say('Voice typing needs the updated Phlio server. Restart the backend and try again.');
+        return;
+      }
       final detail = e.response?.data is Map ? '${(e.response!.data as Map)['detail'] ?? ''}' : '';
       _say(detail.isNotEmpty ? detail : 'Voice typing is unavailable right now.');
     } catch (_) {
@@ -326,19 +331,18 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
         child: GestureDetector(
           onTap: working ? null : _start,
           child: Container(
-            width: 46,
-            height: 46,
+            width: 50,
+            height: 50,
             decoration: BoxDecoration(
-              color: const Color(0xFF111925),
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFF303A4A)),
-              boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 3))],
+              color: const Color(0xFFB4A9B6),
+              borderRadius: BorderRadius.circular(15),
+              boxShadow: const [BoxShadow(color: Color(0x59000000), blurRadius: 10, offset: Offset(0, 3))],
             ),
             alignment: Alignment.center,
             child: working
                 ? const SizedBox(
-                    width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: Color(0xFFFFB58F)))
-                : const Icon(Icons.mic_none_rounded, color: Colors.white, size: 23),
+                    width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Color(0xFF15151F)))
+                : const SizedBox(width: 26, height: 24, child: CustomPaint(painter: _WaveGlyph(Color(0xFF15151F)))),
           ),
         ),
       ),
@@ -385,6 +389,31 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
       ),
     );
   }
+}
+
+/// The voice typing glyph: five rounded sound bars in a box outline.
+class _WaveGlyph extends CustomPainter {
+  const _WaveGlyph(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * .1;
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    const heights = [1.0, .5, .78, .42, 1.0];
+    final step = (size.width - stroke) / (heights.length - 1);
+    final mid = size.height / 2;
+    for (var i = 0; i < heights.length; i++) {
+      final x = stroke / 2 + i * step;
+      final h = (size.height - stroke) * heights[i] / 2;
+      canvas.drawLine(Offset(x, mid - h), Offset(x, mid + h), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WaveGlyph old) => old.color != color;
 }
 
 /// Five bars that follow the microphone level.
