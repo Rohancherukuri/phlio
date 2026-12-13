@@ -126,3 +126,7 @@ from app.api.v1 import pay_profile
 api_router.include_router(pay_profile.router)
 from app.api.v1 import profile_actions
 api_router.include_router(profile_actions.router)
+# Voice typing in every text field, and Edit with AI (Step1X-Edit) for photos.
+from app.api.v1 import voice, ai_image
+api_router.include_router(voice.router)
+api_router.include_router(ai_image.router)

@@ -488,6 +488,14 @@ class _RoomChatPaneState extends ConsumerState<_RoomChatPane> {
                           attachments: message.attachments,
                           reactions: message.reactions,
                           onReact: react,
+                          onSendEditedImage: (path) async {
+                            final result = await ref
+                                .read(roomChatControllerProvider(widget.room.id).notifier)
+                                .sendFiles(text: '', filePaths: [path]);
+                            if (result.when(success: (_) => false, failure: (_) => true)) {
+                              throw StateError('Could not send the photo');
+                            }
+                          },
                         ),
                       ],
                       // Text-only messages show reactions under the text;

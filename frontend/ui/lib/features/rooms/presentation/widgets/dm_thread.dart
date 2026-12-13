@@ -1,5 +1,6 @@
 import 'dm_media_album.dart';
 import 'dm_media_studio.dart';
+import '../../../../shared/ai/ai_image_editor.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:go_router/go_router.dart';
@@ -173,6 +174,7 @@ class _DmThreadState extends ConsumerState<DmThread> {
         .whereType<Map>()
         .where((a) => a['kind'] == 'image' || a['kind'] == 'video')
         .toList();
+    final photos = editable.where((a) => a['kind'] == 'image').toList();
     final pinned = message['pinned'] == true;
     final audio = (message['attachments'] as List? ?? [])
         .whereType<Map>()
@@ -284,6 +286,9 @@ class _DmThreadState extends ConsumerState<DmThread> {
                                 improved
                                     ? 'Restore original audio'
                                     : 'Improve with Foxy AI'),
+                          if (photos.isNotEmpty)
+                            tile(dialogContext, 'ai-edit',
+                                Icons.auto_fix_high_rounded, 'Edit with AI'),
                           if (editable.isNotEmpty)
                             tile(dialogContext, 'edit-media',
                                 Icons.edit_outlined, 'Edit photo / video'),
@@ -375,6 +380,27 @@ class _DmThreadState extends ConsumerState<DmThread> {
                   await api.send(widget.username, '', attachments: uploaded);
                   if (mounted) _refresh();
                 })));
+      } else if (action == 'ai-edit') {
+        // Edit with AI (Step1X-Edit): prompt-based edits, then send the result.
+        final chosen = photos.length == 1
+            ? photos.first
+            : await showModalBottomSheet<Map>(
+                context: context,
+                builder: (ctx) => SafeArea(
+                        child: ListView(shrinkWrap: true, children: [
+                      for (final item in photos)
+                        ListTile(
+                            title: Text(item['name'] ?? 'Photo'),
+                            onTap: () => Navigator.pop(ctx, item)),
+                    ])));
+        if (chosen == null) return;
+        final path = await api.localFile(chosen['url']);
+        if (!mounted) return;
+        await openAiImageEditor(context, sourcePath: path, onSend: (edited) async {
+          final uploaded = await api.upload(widget.username, [edited]);
+          await api.send(widget.username, '', attachments: uploaded);
+          if (mounted) _refresh();
+        });
       } else if (action == 'reply') {
         setState(() => _replyingTo = message);
       } else if (action == 'make-sticker') {

@@ -15,6 +15,7 @@ import '../../../../shared/giphy/giphy_picker.dart';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../app/config/app_config.dart';
 import '../../../../design_system/colors.dart';
@@ -24,6 +25,7 @@ import '../../../../design_system/typography.dart';
 import '../../../../design_system/widgets/foxy_pack.dart';
 import '../../domain/entities/room_message_entity.dart';
 import 'attachment_preview.dart';
+import '../../../../shared/ai/ai_image_editor.dart';
 import 'package:phlio/core/network/media_cache.dart';
 
 /// Renders the attachments of one message, with the reaction overlay row
@@ -35,7 +37,12 @@ class MessageAttachmentView extends StatelessWidget {
     required this.attachments,
     required this.reactions,
     required this.onReact,
+    this.onSendEditedImage,
   });
+
+  /// Sends a photo edited with AI back to this chat (long-press a photo).
+  /// Null: the editor still offers Save and Share.
+  final Future<void> Function(String path)? onSendEditedImage;
 
   final List<MessageAttachmentEntity> attachments;
   final List<MessageReactionEntity> reactions;
@@ -110,7 +117,7 @@ class MessageAttachmentView extends StatelessWidget {
           key: ValueKey(attachment.id), attachment: attachment);
     }
     if (attachment.isImage) {
-      return _ImagePreviewCard(attachment: attachment, maxW: maxW);
+      return _ImagePreviewCard(attachment: attachment, maxW: maxW, onSendEdited: onSendEditedImage);
     }
     return _docCard(context, attachment, maxW);
   }
@@ -123,10 +130,11 @@ class MessageAttachmentView extends StatelessWidget {
 /// Rounded image preview for `image` attachments; prefers the just-picked
 /// local file, falls back to the served upload, degrades to a doc card.
 class _ImagePreviewCard extends StatelessWidget {
-  const _ImagePreviewCard({required this.attachment, required this.maxW});
+  const _ImagePreviewCard({required this.attachment, required this.maxW, this.onSendEdited});
 
   final MessageAttachmentEntity attachment;
   final double maxW;
+  final Future<void> Function(String path)? onSendEdited;
 
   @override
   Widget build(BuildContext context) {
@@ -157,6 +165,7 @@ class _ImagePreviewCard extends StatelessWidget {
 
     return GestureDetector(
       onTap: () => _showLightbox(context),
+      onLongPress: () => _imageActions(context),
       child: ClipRRect(
         borderRadius: PhlioRadii.mdRadius,
         child: image,
@@ -185,6 +194,49 @@ class _ImagePreviewCard extends StatelessWidget {
         child: const Icon(Icons.image_outlined,
             size: 28, color: PhlioColors.textMuted),
       );
+
+  /// Long-press: Edit with AI, or view full screen.
+  Future<void> _imageActions(BuildContext context) async {
+    HapticFeedback.selectionClick();
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.auto_fix_high_rounded),
+            title: const Text('Edit with AI'),
+            subtitle: const Text('Describe a change and Step1X-Edit makes it'),
+            onTap: () => Navigator.pop(sheet, 'ai'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.open_in_full_rounded),
+            title: const Text('View'),
+            onTap: () => Navigator.pop(sheet, 'view'),
+          ),
+        ]),
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    if (choice == 'view') {
+      _showLightbox(context);
+      return;
+    }
+    try {
+      final local = attachment.localPath;
+      final path = local != null && File(local).existsSync()
+          ? local
+          : await downloadImageForEditing(attachment.url);
+      if (!context.mounted) return;
+      await openAiImageEditor(context,
+          sourcePath: path, onSend: onSendEdited, sendLabel: 'Send to room');
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not open this photo.')));
+      }
+    }
+  }
 
   void _showLightbox(BuildContext context) {
     Navigator.of(context).push(

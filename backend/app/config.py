@@ -177,6 +177,21 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-sonnet-4-6"
 
+    # --- Voice typing (dictation, see api/v1/voice.py) -------------------------
+    # Local faster-whisper by default; set an OpenAI-compatible endpoint
+    # (e.g. https://api.groq.com/openai/v1 + whisper-large-v3-turbo) to use it.
+    dictation_api_url: str = ""
+    dictation_api_key: str = Field(default="", repr=False)
+    dictation_api_model: str = "whisper-large-v3-turbo"
+
+    # --- Edit with AI (Step1X-Edit, see api/v1/ai_image.py) --------------------
+    # "step1x" (your own server, tools/step1x_edit_server) or "fal" (fal.ai).
+    image_edit_provider: str = ""
+    step1x_edit_url: str = ""
+    step1x_edit_token: str = Field(default="", repr=False)
+    step1x_edit_steps: int = 28
+    fal_key: str = Field(default="", repr=False)
+
     # --- Phlio Core engine (Rust) -------------------------------------------
     core_engine_binary_path: str = "../phlio_core/target/release/phlio-core"
 

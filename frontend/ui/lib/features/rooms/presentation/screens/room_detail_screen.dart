@@ -167,6 +167,14 @@ class _RoomDetailScreenState extends ConsumerState<RoomDetailScreen> {
                                     attachments: message.attachments,
                                     reactions: message.reactions,
                                     onReact: react,
+                                    onSendEditedImage: (path) async {
+                                      final result = await ref
+                                          .read(roomChatControllerProvider(widget.roomId).notifier)
+                                          .sendFiles(text: '', filePaths: [path]);
+                                      if (result.when(success: (_) => false, failure: (_) => true)) {
+                                        throw StateError('Could not send the photo');
+                                      }
+                                    },
                                   ),
                                 ] else if (message.reactions.isNotEmpty) ...[
                                   const SizedBox(height: 6),

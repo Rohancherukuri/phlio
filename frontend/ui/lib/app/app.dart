@@ -12,6 +12,7 @@ import '../features/rooms/presentation/widgets/incoming_call_banner.dart';
 import 'theme/app_theme.dart';
 import '../shared/notifications/notification_center.dart';
 import '../shared/notifications/phlio_island.dart';
+import '../shared/voice/voice_typing.dart';
 
 class PhlioApp extends ConsumerWidget {
   const PhlioApp({super.key});
@@ -44,6 +45,8 @@ class PhlioApp extends ConsumerWidget {
             const SocialVideoPlayer(),
             IncomingCallBanner(router: router),
             const PhlioIsland(),
+            // Voice typing: a mic above the keyboard in every text field.
+            const VoiceTypingButton(),
           ],
         )),
       ),

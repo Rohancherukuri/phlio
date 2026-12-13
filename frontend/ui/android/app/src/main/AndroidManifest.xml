@@ -27,11 +27,14 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- Phlio Fit: daily steps from the step counter. -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
+    <!-- Edit with AI: save photos to the gallery on Android 9 and older (gal). -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <application
         android:label="Phlio"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true"
+        android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true">
         <!-- Google Maps SDK key (set MAPS_API_KEY in android/local.properties). -->
         <meta-data
