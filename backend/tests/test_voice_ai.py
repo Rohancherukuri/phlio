@@ -109,3 +109,27 @@ async def test_fal_request_shape_and_safety(monkeypatch, settings):
     with pytest.raises(Exception) as err:
         await ai_image._fal(settings, b"jpeg", "bad", None)
     assert getattr(err.value, "status_code", None) == 422
+
+
+async def test_voice_status_warms_model_and_transcribe_errors_are_reported(client, auth_headers, monkeypatch):
+    from app.api.v1 import voice
+
+    warmed = []
+    monkeypatch.setattr(voice, "warm_up", lambda: warmed.append(1))
+    r = await client.get("/api/v1/voice/status", headers=auth_headers)
+    assert r.status_code == 200 and warmed == [1] and "ready" in r.json()
+
+    class Model:
+        calls = []
+
+        def transcribe(self, path, vad_filter, **kw):
+            self.calls.append(vad_filter)
+            raise RuntimeError("boom")
+
+    from app.domains.messaging import studio_speech
+    monkeypatch.setattr(studio_speech, "_load_whisper", lambda: Model())
+    monkeypatch.setattr(voice, "_to_wav", lambda source, wav: (wav.write_bytes(b"RIFF"), 2.0)[1])
+    r = await client.post("/api/v1/voice/transcribe", headers=auth_headers,
+                          files={"audio": ("d.m4a", b"fake", "audio/mp4")})
+    assert r.status_code == 503 and "RuntimeError" in r.json()["detail"]
+    assert Model.calls == [True, False]  # retried without VAD

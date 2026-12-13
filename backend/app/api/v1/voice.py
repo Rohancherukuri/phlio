@@ -20,6 +20,7 @@ import logging
 import shutil
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
 import httpx
@@ -40,16 +41,47 @@ def _engine(settings) -> str:
     return "api" if settings.dictation_api_url and settings.dictation_api_key else "local"
 
 
+_warming: threading.Thread | None = None
+
+
+def warm_up() -> None:
+    """Loads (and on first run downloads) the Whisper model in the background,
+    so the first dictation doesn't wait for it."""
+    global _warming
+    if _warming is not None:
+        return
+
+    def load() -> None:
+        try:
+            from app.domains.messaging.studio_speech import _load_whisper
+            _load_whisper()
+            log.info("voice.model_ready")
+        except Exception:  # noqa: BLE001 - reported again on the first request
+            log.exception("voice.model_load_failed")
+
+    _warming = threading.Thread(target=load, name="whisper-warmup", daemon=True)
+    _warming.start()
+
+
+def model_ready() -> bool:
+    from app.domains.messaging import studio_speech
+    return studio_speech._whisper is not None
+
+
 @router.get("/status")
 async def status(user=Depends(get_current_user), c=Depends(get_container)):
-    """Whether voice typing works here, and which engine runs it."""
+    """Whether voice typing works here, and which engine runs it. Also starts
+    loading the local model, so the app calls this when the button appears."""
     local = True
     try:
         import faster_whisper  # noqa: F401
     except ImportError:
         local = False
     engine = _engine(c.settings)
-    return {"enabled": local or engine == "api", "engine": engine, "max_seconds": MAX_SECONDS}
+    if local:
+        warm_up()
+    return {"enabled": local or engine == "api", "engine": engine, "max_seconds": MAX_SECONDS,
+            "ready": engine == "api" or (local and model_ready())}
 
 
 def _to_wav(source: Path, wav: Path) -> float:
@@ -70,10 +102,25 @@ def _local_text(wav: Path, language: str | None) -> tuple[str, str | None]:
     from app.domains.messaging.studio_speech import _load_whisper
 
     model = _load_whisper()
-    segments, info = model.transcribe(str(wav), language=language or None, vad_filter=True, beam_size=5,
-                                      condition_on_previous_text=False)
-    text = " ".join(s.text.strip() for s in segments if s.text and s.text.strip())
-    return text, getattr(info, "language", None)
+
+    def run(vad: bool) -> tuple[str, str | None]:
+        segments, info = model.transcribe(str(wav), language=language or None, vad_filter=vad, beam_size=5,
+                                          condition_on_previous_text=False)
+        text = " ".join(s.text.strip() for s in segments if s.text and s.text.strip())
+        return text, getattr(info, "language", None)
+
+    try:
+        return run(True)
+    except HTTPException:
+        raise
+    except Exception:  # noqa: BLE001 - the VAD (onnxruntime) can fail on some installs
+        log.exception("voice.vad_failed; retrying without VAD")
+    try:
+        return run(False)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("voice.transcribe_failed")
+        raise HTTPException(503, f"Voice typing failed on the server ({type(exc).__name__}). "
+                                 "See backend/data/api-error.log.") from exc
 
 
 async def _api_text(settings, wav: Path, language: str | None) -> tuple[str, str | None]:

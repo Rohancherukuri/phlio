@@ -8,11 +8,12 @@
 // the app's root builder, so every TextField in the app gets it.
 //
 // Not shown for password fields, read-only fields, or when signed out.
-// Drag the button up or down to move it out of the way; long-press for the
-// language and to hide it for this session.
+// It's a floating button: drag it anywhere on screen (it stays above the
+// keyboard). Long-press for the language and to hide it for this session.
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,10 +44,10 @@ const voiceTypingLanguages = <(String?, String)>[
 
 /// Voice typing state shared by the button.
 class VoiceTypingSettings {
-  VoiceTypingSettings({this.language, this.hidden = false, this.lift = 72});
+  VoiceTypingSettings({this.language, this.hidden = false});
   String? language;
   bool hidden;
-  double lift; // distance above the keyboard, set by dragging
+  Offset? position; // top-left on screen once dragged; null = above the keyboard, right side
 }
 
 final voiceTypingSettingsProvider = Provider<VoiceTypingSettings>((ref) => VoiceTypingSettings());
@@ -69,6 +70,7 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
   final _clock = Stopwatch();
   double _level = 0; // 0..1 loudness for the meter
   String? _path;
+  bool _warmed = false; // asked the server to load the speech model
 
   static const _maxSeconds = 120;
 
@@ -194,15 +196,24 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
         _insert(text);
       }
     } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
+      debugPrint('Voice typing failed: ${e.type} ${e.response?.statusCode} ${e.response?.data}');
+      final code = e.response?.statusCode;
+      final detail = e.response?.data is Map ? '${(e.response!.data as Map)['detail'] ?? ''}' : '';
+      if (code == 404) {
         // An older backend without /voice/transcribe answers FastAPI's "Not Found".
         _say('Voice typing needs the updated Phlio server. Restart the backend and try again.');
-        return;
+      } else if (detail.isNotEmpty) {
+        _say(detail);
+      } else if (e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.sendTimeout) {
+        _say('The server is still loading its speech model. Try again in a minute.');
+      } else if (e.type == DioExceptionType.connectionError || e.type == DioExceptionType.connectionTimeout) {
+        _say("Can't reach the Phlio server.");
+      } else {
+        _say('Voice typing failed${code == null ? '' : ' (server error $code)'}. Check the backend log.');
       }
-      final detail = e.response?.data is Map ? '${(e.response!.data as Map)['detail'] ?? ''}' : '';
-      _say(detail.isNotEmpty ? detail : 'Voice typing is unavailable right now.');
-    } catch (_) {
-      _say('Voice typing is unavailable right now.');
+    } catch (e) {
+      debugPrint('Voice typing failed: $e');
+      _say('Voice typing failed (${e.runtimeType}).');
     } finally {
       if (path != null) {
         try {
@@ -293,14 +304,26 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
     final signedIn = ref.watch(authControllerProvider.select((v) => v.valueOrNull != null));
     final s = ref.watch(voiceTypingSettingsProvider);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final screen = MediaQuery.sizeOf(context);
+    final top = MediaQuery.paddingOf(context).top + 8;
     final busy = _phase != _Phase.idle;
     final show = busy || (signedIn && !s.hidden && keyboard > 40 && _focusedField() != null);
-    final bottom = keyboard + s.lift;
-    final maxLift = MediaQuery.sizeOf(context).height - keyboard - 160;
+    if (show && !_warmed) {
+      // Lets the server load (or download) Whisper before the first dictation.
+      _warmed = true;
+      getIt<ApiClient>().dio.get<dynamic>('/voice/status').then((_) {}, onError: (_) {});
+    }
+    // Floating: anywhere on screen, kept clear of the keyboard and the edges.
+    final recording = _phase == _Phase.recording;
+    final w = recording ? 210.0 : 50.0, h = recording ? 48.0 : 50.0;
+    final maxX = math.max(8.0, screen.width - w - 8);
+    final maxY = math.max(top, screen.height - keyboard - h - 8);
+    final base = s.position ?? Offset(screen.width - 50 - 12, screen.height - keyboard - 50 - 76);
+    final x = base.dx.clamp(8.0, maxX), y = base.dy.clamp(top, maxY);
 
     return Positioned(
-      right: 10,
-      bottom: bottom,
+      left: x,
+      top: y,
       child: IgnorePointer(
         ignoring: !show,
         child: AnimatedOpacity(
@@ -309,11 +332,11 @@ class _VoiceTypingButtonState extends ConsumerState<VoiceTypingButton> {
           // Taps here count as "inside" the text field, so the keyboard stays.
           child: TextFieldTapRegion(
             child: GestureDetector(
-              onVerticalDragUpdate: busy
-                  ? null
-                  : (d) => setState(() => s.lift = (s.lift - d.delta.dy).clamp(8.0, maxLift < 8 ? 8.0 : maxLift)),
+              onPanStart: (_) => HapticFeedback.selectionClick(),
+              onPanUpdate: (d) => setState(() =>
+                  s.position = Offset((x + d.delta.dx).clamp(8.0, maxX), (y + d.delta.dy).clamp(top, maxY))),
               onLongPress: busy ? null : _options,
-              child: _phase == _Phase.recording ? _recordingPill() : _micButton(),
+              child: recording ? _recordingPill() : _micButton(),
             ),
           ),
         ),
