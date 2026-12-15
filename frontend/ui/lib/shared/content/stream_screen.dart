@@ -11,6 +11,7 @@ import 'playlists_screen.dart' show showPlaylists;
 import 'stream_similar.dart' show StorySearchResults;
 import 'stream_art.dart';
 import 'stream_movie_art.dart';
+import '../kids/kids_mode.dart';
 import '../../features/stream/anime/anime_screens.dart';
 import '../../features/stream/music/music_explore.dart';
 import '../../features/stream/music/music_home.dart';
@@ -68,7 +69,10 @@ class _StreamScreenState extends ConsumerState<StreamScreen> {
   bool get audioMode => ref.read(streamAudioModeProvider);
   List<String> get categories => audioMode
       ? const ['All', 'Music', 'Podcasts']
-      : const ['All', 'Movies', 'TV Series', 'Anime', 'Reality Shows'];
+      : ref.read(kidsModeProvider)
+          // Kids mode: kids' movies and shows only (the server filters them).
+          ? const ['All', 'Movies', 'TV Series']
+          : const ['All', 'Movies', 'TV Series', 'Anime', 'Reality Shows'];
   @override
   void initState() {
     super.initState();
@@ -263,6 +267,7 @@ class _StreamScreenState extends ConsumerState<StreamScreen> {
   @override
   Widget build(BuildContext context) {
     final audioMode = ref.watch(streamAudioModeProvider);
+    ref.watch(kidsModeProvider); // categories change in kids mode
     ref.listen<bool>(streamAudioModeProvider, (_, audio) {
       if (!audio) _player?.pause();
     });
@@ -466,7 +471,7 @@ class _StreamScreenState extends ConsumerState<StreamScreen> {
                                     )
                                     .toList(),
                               ),
-                            if (!audioMode && category == 'All')
+                            if (!audioMode && category == 'All' && !ref.read(kidsModeProvider))
                               const AnimeShelf(
                                 title: 'Anime · Trending on AniList',
                                 list: 'trending',

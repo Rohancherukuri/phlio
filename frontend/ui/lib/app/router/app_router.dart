@@ -54,6 +54,7 @@ import '../shell/account_switcher.dart';
 import '../../shared/notifications/notifications_screen.dart';
 import '../../features/phlio_agent/presentation/screens/move/move_activity_screen.dart';
 import '../../features/rooms/presentation/screens/chats_inbox_screen.dart';
+import '../../shared/kids/kids_mode.dart';
 
 /// Bridges Riverpod state changes to `GoRouter`'s `Listenable`-based
 /// `refreshListenable` API, so a login/logout immediately re-runs
@@ -61,6 +62,7 @@ import '../../features/rooms/presentation/screens/chats_inbox_screen.dart';
 class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
     ref.listen(authControllerProvider, (_, __) => notifyListeners());
+    ref.listen(kidsStatusProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -125,6 +127,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         return next ?? '/home';
       }
       if (isSignedIn) pendingSharedContent = null;
+      // Kids mode: DMs, Rooms, calls, scan & pay and creator chat are closed.
+      if (isSignedIn && ref.read(kidsModeProvider) && kidsLockedRoute(location)) return '/home';
       return null;
     },
     routes: [

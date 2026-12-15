@@ -261,6 +261,8 @@ async def details(track_id: str, user=Depends(get_current_user), c=Depends(get_c
 
     if not _TRACK_ID.fullmatch(track_id):
         raise HTTPException(404, "Unknown track.")
+    from app.domains.kids import policy as policy_kids
+    kid = policy_kids.is_kid(user)
     await c.cache.rate_limit(user.id, "audius-details", 60)
     t = (await audius_get(c.settings, f"tracks/{track_id}")).get("data")
     if not isinstance(t, dict):
@@ -305,7 +307,8 @@ async def details(track_id: str, user=Depends(get_current_user), c=Depends(get_c
         "art_url": f"{c.settings.api_v1_prefix}/music/audius/art/{track_id}" if t.get("artwork") else None,
         "stream_url": f"{c.settings.api_v1_prefix}/music/audius/stream/{track_id}",
         "audius_url": f"https://audius.co{permalink}" if permalink and permalink.startswith("/") else None,
-        "lyrics": lyrics if isinstance(lyrics, dict) else None,
+        "lyrics": lyrics if isinstance(lyrics, dict) and (not kid or policy_kids.kid_safe_text(
+            lyrics.get("plain"), lyrics.get("synced"))) else None,
         "recording": recording if isinstance(recording, dict) else None,
         "sources": ["Audius", "LRCLIB", "MusicBrainz"],
     }, headers={"Cache-Control": "private, max-age=300"})
@@ -324,4 +327,8 @@ async def read(path: str, request: Request, user=Depends(get_current_user), c=De
     if body is None:
         await c.cache.rate_limit(user.id, "audius", 120)
         body, state = await audius_get(c.settings, path, params, ttl), "miss"
+    from app.domains.kids import policy as kids
+    if kids.is_kid(user) and isinstance(body, dict) and isinstance(body.get("data"), list):
+        # Kids mode: tracks, playlists and artists that pass the strict check.
+        body = dict(body, data=[x for x in body["data"] if not isinstance(x, dict) or kids.kid_safe_audius(x)])
     return JSONResponse(body, headers={"X-Phlio-Cache": state, "Cache-Control": "private, max-age=60"})

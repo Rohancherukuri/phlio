@@ -37,6 +37,7 @@ class _PostComposerState extends ConsumerState<PostComposer> {
 
   /// Post on your profile only (not in followers' feeds).
   bool profileOnly = false;
+  bool madeForKids = false; // shown to kids (under 13) in kids mode
   static const accent = PhlioColors.brandOrange;
   final List<Map<String, dynamic>> pendingPosts = [];
   Map<String, dynamic> currentDraft() => {
@@ -254,6 +255,7 @@ class _PostComposerState extends ConsumerState<PostComposer> {
             'music_clip_length': (draft['song'] as Map)['clip_length'],
           if (draft['poll'] != null) 'poll': draft['poll'],
           if (profileOnly) 'profile_only': true,
+          if (madeForKids) 'made_for_kids': true,
         });
         pendingPosts.removeAt(0);
         ref.invalidate(feedControllerProvider);
@@ -652,6 +654,22 @@ class _PostComposerState extends ConsumerState<PostComposer> {
                               style: TextStyle(fontWeight: FontWeight.w700)),
                           subtitle: const Text(
                               "Shows on your profile, not in your followers' feeds",
+                              style: TextStyle(color: PhlioColors.textMuted, fontSize: 12)),
+                        ),
+                      ),
+                      Material(
+                        color: Colors.transparent,
+                        child: SwitchListTile(
+                          value: madeForKids,
+                          onChanged: busy ? null : (v) => setState(() => madeForKids = v),
+                          activeColor: accent,
+                          dense: true,
+                          secondary: Icon(Icons.child_care_rounded,
+                              color: madeForKids ? accent : PhlioColors.textSecondary),
+                          title: const Text('Made for kids',
+                              style: TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: const Text(
+                              'Kids (under 13) can see it; comments are checked strictly',
                               style: TextStyle(color: PhlioColors.textMuted, fontSize: 12)),
                         ),
                       ),

@@ -67,6 +67,7 @@ TABLES = {
     "admin_audit",
     "pay_profile",
     "post_setting",
+    "kids_parent",
     "chat_pref",
     "profile_notify",
     "profile_notify_sent",

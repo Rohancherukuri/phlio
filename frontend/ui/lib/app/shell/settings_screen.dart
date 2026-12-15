@@ -12,6 +12,7 @@ import '../../shared/avatar/avatar_builder.dart';
 import '../../shared/content/content_surface.dart';
 import '../../shared/content/playlists_screen.dart';
 import 'account_switcher.dart';
+import '../../shared/kids/kids_mode.dart';
 import '../../features/authentication/presentation/screens/two_factor_screen.dart';
 import '../../shared/appearance/appearance.dart'
     show accountPrivateProvider, setAccountPrivate;
@@ -114,6 +115,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         subtitle: 'Private accounts show a lock; only followers see posts',
         icon: Icons.lock_outline_rounded,
         tap: () => page(const _PrivacyPage())
+      ),
+      (
+        section: 'Your account',
+        title: 'Kids mode & parent controls',
+        subtitle: 'Under-13 accounts, parent PIN, what kids can use',
+        icon: Icons.child_care_rounded,
+        tap: () => page(const KidsModeScreen())
       ),
       (
         section: 'How you use Phlio',

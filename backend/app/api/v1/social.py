@@ -42,6 +42,8 @@ class CreatePostRequest(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=10)
     # Shown on your profile grid only, not in anyone's feed.
     profile_only: bool = False
+    # Shown to kids (under 13) in kids mode; comments on it are checked strictly.
+    made_for_kids: bool = False
 
 
 class AuthorSummary(BaseModel):
@@ -124,6 +126,10 @@ async def get_feed(
     # "Post only to profile" posts stay off the feed.
     settings = await post_settings(c, [p.id for p in posts])
     posts = [p for p in posts if not settings.get(p.id, {}).get("profile_only")]
+    from app.domains.kids import policy as kids
+    if kids.is_kid(current_user):
+        # Kids mode: only posts made for kids that pass the strict text check.
+        posts = [p for p in posts if settings.get(p.id, {}).get("made_for_kids") and kids.kid_safe_text(p.text)]
     items = [
         PostResponse.from_entity(p, liked_by_me=p.id in liked_ids)
         for p in posts
@@ -170,6 +176,11 @@ async def create_post(
         # The profile bell: followers who asked to hear about new posts.
         from app.api.v1.profile_actions import fanout_later
         fanout_later(c, current_user.id, "posts", data=dict(path=f"social/{post.id}"), text=body.text.strip())
+    if body.made_for_kids:
+        row = await c.graph.store.get(post_setting_key(post.id)) or dict(
+            post_id=post.id, author=current_user.id, profile_only=body.profile_only, pinned_at=None)
+        await c.graph.store.put(post_setting_key(post.id),
+                                {k: v for k, v in dict(row, made_for_kids=True).items() if k != "id"})
     return out
 
 
@@ -178,8 +189,14 @@ async def get_post(
     post_id: str,
     social_service: SocialService = Depends(get_social_service),
     current_user: User = Depends(get_current_user),
+    c=Depends(get_container),
 ) -> PostResponse:
     post = await social_service.require_visible(post_id, current_user.id)
+    from app.domains.kids import policy as kids
+    if kids.is_kid(current_user):
+        settings = await post_settings(c, [post.id])
+        if not settings.get(post.id, {}).get("made_for_kids") or not kids.kid_safe_text(post.text):
+            raise HTTPException(404, "Post unavailable.")
     liked = await social_service.is_liked_by(post_id, current_user.id)
     return PostResponse.from_entity(post, liked_by_me=liked)
 
@@ -201,7 +218,14 @@ async def add_comment(
     body: CreateCommentRequest,
     social_service: SocialService = Depends(get_social_service),
     current_user: User = Depends(get_current_user),
+    c=Depends(get_container),
 ) -> CommentResponse:
+    from app.api.v1.kids import comment_problem, made_for_kids_ids
+    from app.domains.kids import policy as kids
+    if kids.is_kid(current_user) or post_id in await made_for_kids_ids(c, [post_id]):
+        problem = comment_problem(body.text or "")
+        if problem:
+            raise HTTPException(422, problem)
     comment = await social_service.add_comment(
         post_id=post_id, author_id=current_user.id, text=body.text, sticker_id=body.sticker_id
     )
@@ -220,6 +244,9 @@ async def list_comments(
     comments, next_cursor = await social_service.get_comments(
         post_id, cursor=cursor, limit=clamp_limit(limit)
     )
+    from app.domains.kids import policy as kids
+    if kids.is_kid(current_user):
+        comments = [x for x in comments if kids.kid_safe_text(x.text)]
     items = [CommentResponse.from_entity(c) for c in comments]
     return Page(items=items, meta=PageMeta(next_cursor=next_cursor, has_more=next_cursor is not None))
 

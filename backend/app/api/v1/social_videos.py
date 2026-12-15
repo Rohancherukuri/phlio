@@ -102,6 +102,8 @@ async def videos(
     if cached is not None:
         return cached
     rows = c.social_video_service.videos(before)
+    from app.domains.kids import policy as kids
+    kid = kids.is_kid(user)
     creator_ids = list({row['creator'] for row in rows})
     creators, objects, details, blocks = await asyncio.gather(
         c.identity_repository.get_many(creator_ids),
@@ -121,6 +123,8 @@ async def videos(
         detail = details.get(key('platform_content', 'social', row['id']), {})
         if (creator and (not obj or obj['state'] == 'active')
             and visible_video(row, detail, user.id)
+            # Kids mode: only videos made for kids with kid-safe titles.
+            and (not kid or (detail.get('made_for_kids') and kids.kid_safe_text(row['title'], detail.get('description'))))
             and key('block', user.id, creator.id) not in blocked
             and key('block', creator.id, user.id) not in blocked):
             result.append(await video_response(row, c, creator,

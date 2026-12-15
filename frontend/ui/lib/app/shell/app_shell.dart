@@ -34,6 +34,7 @@ import '../platform/phlio_platform.dart';
 import '../../features/phlio_agent/presentation/widgets/agent_quick_actions.dart';
 import 'platform_home_screen.dart' show switchPlatform;
 import 'platform_tray_sheet.dart';
+import '../../shared/kids/kids_mode.dart';
 import '../../features/social/presentation/controllers/video_playback_controller.dart';
 
 final _trayPlatformSelectedProvider = StateProvider<bool>((ref) => false);
@@ -51,6 +52,8 @@ class AppShell extends ConsumerWidget {
     final onPlaylist =
         platform == PhlioPlatform.news || platform == PhlioPlatform.stream;
     final user = ref.watch(authControllerProvider).valueOrNull;
+    // Kids mode (under 13): Social, Stream and Shop only; no posting.
+    final kids = ref.watch(kidsModeProvider);
 
     final mode = ref.watch(videoPlaybackProvider.select((value) => value.mode));
     final expanded = mode == SocialPlayerMode.expanded ||
@@ -62,7 +65,7 @@ class AppShell extends ConsumerWidget {
           ref.read(videoPlaybackProvider).setMode(SocialPlayerMode.floating);
       },
       child: Scaffold(
-        body: navigationShell,
+        body: KidsModeWatcher(child: navigationShell),
         bottomNavigationBar: PhlioBottomNav(
           currentIndex: navigationShell.currentIndex,
           onTap: (index) => navigationShell.goBranch(
@@ -90,7 +93,9 @@ class AppShell extends ConsumerWidget {
               : 0,
           profileAvatar:
               user == null ? null : MeAvatar(name: user.fullName, size: 22),
-          onCreateTap: onShop
+          onCreateTap: kids && !onShop && !onPlaylist
+              ? () => showKidsLocked(context, what: 'Posting')
+              : onShop
               ? () => showShopCart(context)
               : onPay
                   ? () => context.push('/qr-scanner')
@@ -132,6 +137,10 @@ class AppShell extends ConsumerWidget {
     // nav, and on a pick the new platform's home fades in while the card
     // sinks back into the tray button.
     return showPlatformSwitcher(context, onSelected: (selected) {
+      if (ref.read(kidsModeProvider) && !kidsPlatforms.contains(selected)) {
+        showKidsLocked(context, what: 'Phlio ${selected.label}');
+        return;
+      }
       ref.read(_trayPlatformSelectedProvider.notifier).state = true;
       ref.read(currentPlatformProvider.notifier).state = selected;
       context.go('/home');

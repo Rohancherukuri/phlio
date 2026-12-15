@@ -8,6 +8,7 @@ import '../../../../app/config/app_config.dart';
 import '../../domain/entities/product_entity.dart';
 import '../../data/models/product_model.dart';
 import '../controllers/cart_controller.dart';
+import '../../../../shared/kids/kids_mode.dart';
 import 'package:phlio/core/network/media_cache.dart';
 
 Future<void> showShopCart(BuildContext context) => showModalBottomSheet<void>(
@@ -224,6 +225,8 @@ class _CartSheetState extends ConsumerState<CartSheet> {
 Future<void> showShopProduct(
     BuildContext context, ProductEntity product) async {
   trackContentView(context, 'shop/${product.id}');
+  // Kids mode: buying needs a parent (PIN, then card or UPI details).
+  final kids = ProviderScope.containerOf(context, listen: false).read(kidsModeProvider);
   await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -259,8 +262,18 @@ Future<void> showShopProduct(
                 const Text('Stock: check with seller'),
                 const Text('Variations: not provided by seller'),
                 const SizedBox(height: 16),
+                if (kids)
+                  Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: FilledButton.icon(
+                          icon: const Icon(Icons.family_restroom_rounded),
+                          label: const Text('Buy with a parent'),
+                          onPressed: () => kidsCheckout(context,
+                              amountMinorUnits: product.priceMinorUnits,
+                              currency: product.currency,
+                              description: product.title))),
                 AddToCartButton(product: product),
-                if (RegExp(r'https://[^\s]+').hasMatch(product.description))
+                if (!kids && RegExp(r'https://[^\s]+').hasMatch(product.description))
                   TextButton.icon(
                       icon: const Icon(Icons.open_in_new_rounded, size: 18),
                       label: const Text('View original product'),

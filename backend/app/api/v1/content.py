@@ -121,6 +121,10 @@ async def discover(
 ):
     if platform not in TAXONOMY:
         raise HTTPException(404, "Platform unavailable.")
+    from app.domains.kids import policy as kids
+    kid = kids.is_kid(user)
+    if kid and platform not in ("social", "stream", "shop"):
+        raise HTTPException(403, "This part of Phlio is for grown-ups. Ask a parent.")
     if platform == "stream":
         from app.domains.stream.catalog import ensure_catalog
         await ensure_catalog(c)
@@ -142,7 +146,12 @@ async def discover(
             obj = await c.graph.object_for(user.id, row.get('object_id') or key('phlio_object', platform, row['domain_ref']))
         except HTTPException:
             return None
-        return await presentation(c, obj)
+        item = await presentation(c, obj)
+        if kid:
+            from app.api.v1.kids import kid_visible
+            if not await kid_visible(c, item):
+                return None
+        return item
 
     # Each item needs a few database reads; against a hosted database every
     # read is a network round trip, so resolve a batch of items concurrently
@@ -169,6 +178,11 @@ async def content(platform: str, ref: str, user=Depends(get_current_user), c=Dep
         from app.domains.stream.catalog import details
         await details(c, ref)
     result = await presentation(c, obj)
+    from app.domains.kids import policy as kids
+    if kids.is_kid(user):
+        from app.api.v1.kids import kid_visible
+        if not await kid_visible(c, result):
+            raise HTTPException(404, "Content unavailable.")
     # Author header for shared-content cards in DMs.
     owner = obj.get("owner")
     person = await c.identity_repository.get_by_id(owner) if owner else None

@@ -38,7 +38,8 @@ class ContentOwnerMenu extends ConsumerWidget {
         if (onShare != null)
           const PopupMenuItem(value: 'share', child: Text('Share')),
         if (own) const PopupMenuItem(value: 'edit', child: Text('Edit')),
-        if (own) const PopupMenuItem(value: 'delete', child: Text('Delete'))
+        if (own) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+        if (own) const PopupMenuItem(value: 'kids', child: Text('Made for kids…'))
       ],
       onSelected: (action) async {
         if (action == 'comments') {
@@ -49,10 +50,48 @@ class ContentOwnerMenu extends ConsumerWidget {
           onShare?.call();
           return;
         }
+        if (action == 'kids') {
+          await markMadeForKids(context, id);
+          return;
+        }
         await editOrDeleteContent(context, ref,
             action: action, id: id, text: text, video: video);
       },
     );
+  }
+}
+
+/// Creators mark a post or video as made for kids: shown in kids mode
+/// (under 13), with strict comment checks.
+Future<void> markMadeForKids(BuildContext context, String id) async {
+  final choice = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      icon: const Icon(Icons.child_care_rounded),
+      title: const Text('Made for kids?'),
+      content: const Text(
+          'Content made for kids is shown to people under 13 in kids mode. Comments on it are checked strictly '
+          'for everyone.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Not for kids')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Made for kids')),
+      ],
+    ),
+  );
+  if (choice == null) return;
+  try {
+    await getIt<ApiClient>()
+        .dio
+        .put('/kids/made-for-kids', data: {'path': 'social/$id', 'made_for_kids': choice});
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(choice ? 'Marked as made for kids' : 'No longer marked as made for kids')));
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Could not update. Try again.')));
+    }
   }
 }
 

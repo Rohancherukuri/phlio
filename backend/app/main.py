@@ -258,6 +258,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Admin analytics: request telemetry + forwarding to GA4/PostHog/… .
     from app.middleware.analytics import AnalyticsMiddleware
     app.add_middleware(AnalyticsMiddleware)
+    # Kids mode: locked areas for accounts under 13 (app/domains/kids/policy.py).
+    from app.middleware.kids_guard import KidsGuardMiddleware
+    app.add_middleware(KidsGuardMiddleware)
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_json_body_bytes)
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(RequestIDMiddleware)

@@ -130,3 +130,6 @@ api_router.include_router(profile_actions.router)
 from app.api.v1 import voice, ai_image
 api_router.include_router(voice.router)
 api_router.include_router(ai_image.router)
+# Kids mode (under 13): status, birthday, parent PIN, "Made for kids".
+from app.api.v1 import kids
+api_router.include_router(kids.router)

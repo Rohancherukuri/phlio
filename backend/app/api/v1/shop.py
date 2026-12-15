@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_user, get_shop_service, get_container
@@ -121,6 +121,9 @@ async def browse_products(
     current_user: User = Depends(get_current_user),
     c: Container = Depends(get_container),
 ) -> Page[ProductResponse]:
+    from app.domains.kids import policy as kids
+    if kids.is_kid(current_user):
+        return await _kids_products(shop_service, current_user, category, max_price_minor_units, cursor, limit)
     revision = await c.graph.store.revision()
     version = await c.cache.get('shop:version')
     cache_key = f'shop:catalog:{revision}:{version}:{current_user.id}:{category}:{max_price_minor_units}:{cursor}:{limit}'
@@ -144,6 +147,24 @@ async def browse_products(
     return page
 
 
+async def _kids_products(shop_service, user, category, max_price, cursor, limit):
+    """Kids mode: toys, books, art and sports only, with kid-safe text."""
+    from app.domains.kids import policy as kids
+    if category is not None and str(category) not in kids.KID_SHOP_CATEGORIES:
+        return Page(items=[], meta=PageMeta(next_cursor=None, has_more=False))
+    found, next_cursor = [], cursor
+    for _ in range(6):  # a few pages, so a kid's page isn't empty
+        products, next_cursor = await shop_service.browse(
+            category=category, max_price_minor_units=max_price, cursor=next_cursor, limit=clamp_limit(100))
+        found += [p for p in products if kids.kid_safe_product(p)]
+        if len(found) >= limit or next_cursor is None:
+            break
+    items = [ProductResponse.from_entity(p, favorited_by_me=await shop_service.is_favorited_by(p.id, user.id))
+             for p in found[:limit]]
+    more = next_cursor is not None
+    return Page(items=items, meta=PageMeta(next_cursor=next_cursor if more else None, has_more=more))
+
+
 @router.get("/products/{product_id}", response_model=ProductResponse)
 async def get_product(
     product_id: str,
@@ -151,6 +172,9 @@ async def get_product(
     current_user: User = Depends(get_current_user),
 ) -> ProductResponse:
     product = await shop_service.get_product_or_raise(product_id)
+    from app.domains.kids import policy as kids
+    if kids.is_kid(current_user) and not kids.kid_safe_product(product):
+        raise HTTPException(404, "Product unavailable.")
     favorited = await shop_service.is_favorited_by(product_id, current_user.id)
     return ProductResponse.from_entity(product, favorited_by_me=favorited)
 

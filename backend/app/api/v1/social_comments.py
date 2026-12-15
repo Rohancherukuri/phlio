@@ -33,6 +33,10 @@ async def comments(ref: str, platform: str = 'social', user=Depends(get_current_
         edits = {e['comment_id']: e for e in await c.graph.store.rows('comment_edit', {'object_id': obj['id']})}
         if edits:
             rows = [dict(r, text=edits[r['id']]['text'], mentions=edits[r['id']].get('mentions', []), edited_at=edits[r['id']]['edited_at']) if r['id'] in edits else r for r in rows]
+    from app.domains.kids import policy as kids
+    if kids.is_kid(user):
+        # Kids mode: only comments that pass the strict check.
+        rows = [r for r in rows if kids.kid_safe_text(r.get('text'))]
     result = []
     # Restricted people's comments: only they and the owner see them.
     from app.api.v1.profile_actions import restricted_by
@@ -69,6 +73,13 @@ async def create(ref: str, text: str = Form('',max_length=2000), sticker_id: str
     if not text and not sticker_id and not image and not audio and not song:
         raise HTTPException(422,'Write a comment or choose an image, GIF, sticker, voice note or song.')
     if sticker_id and not is_known_sticker(sticker_id): raise HTTPException(422,'Unknown sticker.')
+    from app.api.v1.kids import comment_problem, strict_comments_for
+    from app.domains.kids import policy as kids
+    if kids.is_kid(user) and (image or audio or song):
+        raise HTTPException(422, 'In kids mode, comments can have text and stickers.')
+    if kids.is_kid(user) or await strict_comments_for(c, obj):
+        problem = comment_problem(text)
+        if problem: raise HTTPException(422, problem)
     if parent_id:
         existing = await comments(ref, platform, user, c)
         if not any(r['id'] == parent_id for r in existing['items']):
