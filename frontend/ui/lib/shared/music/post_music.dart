@@ -12,6 +12,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../app/config/app_config.dart';
 import 'package:phlio/core/network/media_cache.dart';
@@ -87,8 +88,28 @@ class PostMusicPlayer extends ChangeNotifier with WidgetsBindingObserver {
 
   bool isOn(String k) => key == k && song != null;
 
-  Future<void> toggle(BuildContext context, String k, Map s) async {
-    HapticFeedback.selectionClick();
+  /// Playing by itself under a photo post (Instagram-style): no mini player,
+  /// no error pop-ups, and it stops when the post scrolls away.
+  bool ambient = false;
+
+  /// Starts [s] for a photo post that came on screen, unless the person is
+  /// listening to something they chose.
+  Future<void> autoplay(BuildContext context, String k, Map s) async {
+    if (key == k) {
+      if (ambient && !playing && !loading) await _player.resume();
+      return;
+    }
+    if (song != null && !ambient) return;
+    await toggle(context, k, s, ambient: true);
+  }
+
+  /// Stops a photo post's music when it leaves the screen.
+  Future<void> pauseAmbient(String k) async {
+    if (key == k && ambient) await stop();
+  }
+
+  Future<void> toggle(BuildContext context, String k, Map s, {bool ambient = false}) async {
+    if (!ambient) HapticFeedback.selectionClick();
     final url = playableSongUrl(s);
     if (url == null) {
       final link = '${s['url'] ?? ''}';
@@ -96,11 +117,14 @@ class PostMusicPlayer extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     if (key == k && song != null) {
+      this.ambient = ambient;
       playing ? await _player.pause() : await _player.resume();
+      notifyListeners();
       return;
     }
     song = s;
     key = k;
+    this.ambient = ambient;
     _url = url;
     loading = true;
     position = _startAt;
@@ -111,7 +135,7 @@ class PostMusicPlayer extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {
       song = null;
       key = null;
-      if (context.mounted) {
+      if (!ambient && context.mounted) {
         ScaffoldMessenger.maybeOf(context)
             ?.showSnackBar(const SnackBar(content: Text('This song can\'t play right now.')));
       }
@@ -245,6 +269,119 @@ class ExplicitBadge extends StatelessWidget {
 
 /// Floating mini player over the feed while a post's song plays. Swipe it
 /// down (or sideways) to stop.
+/// Sound on or off for music on photo posts (for the session, like Instagram).
+final photoMusicMuted = ValueNotifier<bool>(false);
+
+/// Music on a photo post, Instagram-style: the song chip on the photo, the
+/// chosen section plays (looping) while the post is on screen, and a sound
+/// button mutes it everywhere.
+class PhotoMusicLayer extends StatefulWidget {
+  const PhotoMusicLayer({required this.child, required this.playKey, this.song, super.key});
+  final Widget child;
+  final String playKey;
+  final Map? song;
+  @override
+  State<PhotoMusicLayer> createState() => _PhotoMusicLayerState();
+}
+
+class _PhotoMusicLayerState extends State<PhotoMusicLayer> {
+  double _visible = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    photoMusicMuted.addListener(_sync);
+  }
+
+  @override
+  void dispose() {
+    photoMusicMuted.removeListener(_sync);
+    PostMusicPlayer.instance.pauseAmbient(widget.playKey);
+    super.dispose();
+  }
+
+  void _sync() {
+    final s = widget.song;
+    if (s == null || !mounted || playableSongUrl(s) == null) return;
+    final player = PostMusicPlayer.instance;
+    if (_visible >= .6 && !photoMusicMuted.value) {
+      player.autoplay(context, widget.playKey, s);
+    } else if (_visible < .3 || photoMusicMuted.value) {
+      player.pauseAmbient(widget.playKey);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.song;
+    if (s == null) return widget.child;
+    final player = PostMusicPlayer.instance;
+    return VisibilityDetector(
+      key: ValueKey('photo-music-${widget.playKey}'),
+      onVisibilityChanged: (info) {
+        _visible = info.visibleFraction;
+        _sync();
+      },
+      child: Stack(children: [
+        widget.child,
+        Positioned(
+          left: 10,
+          top: 10,
+          child: AnimatedBuilder(
+            animation: player,
+            builder: (context, _) {
+              final on = player.isOn(widget.playKey) && player.playing;
+              return GestureDetector(
+                onTap: () => player.toggle(context, widget.playKey, s, ambient: true),
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 230),
+                  padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+                  decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(20)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(on ? Icons.graphic_eq_rounded : Icons.music_note_rounded, size: 15, color: Colors.white),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        [s['title'], s['artist']].where((v) => '${v ?? ''}'.isNotEmpty).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ]),
+                ),
+              );
+            },
+          ),
+        ),
+        Positioned(
+          right: 10,
+          bottom: 10,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: photoMusicMuted,
+            builder: (context, muted, _) => Semantics(
+              button: true,
+              label: muted ? 'Turn sound on' : 'Mute',
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  photoMusicMuted.value = !muted;
+                },
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
+                  child: Icon(muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, size: 16, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
 class PostMiniPlayer extends StatelessWidget {
   const PostMiniPlayer({super.key});
 
@@ -254,7 +391,8 @@ class PostMiniPlayer extends StatelessWidget {
     return AnimatedBuilder(
       animation: player,
       builder: (context, _) {
-        final song = player.song;
+        // Photo posts' own music plays without the mini player.
+        final song = player.ambient ? null : player.song;
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 320),
           switchInCurve: Curves.easeOutCubic,

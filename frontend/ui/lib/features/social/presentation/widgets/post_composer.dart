@@ -597,6 +597,32 @@ class _PostComposerState extends ConsumerState<PostComposer> {
                                                 label: const Text('Edit'),
                                               ),
                                             ),
+                                          // Music on the photo, like Instagram: pick a song
+                                          // and the part that plays (scissors in the picker).
+                                          if (identical(item, media.first))
+                                            Positioned(
+                                              left: 8,
+                                              bottom: 20,
+                                              child: FilledButton.tonalIcon(
+                                                style: FilledButton.styleFrom(
+                                                    backgroundColor: Colors.black.withValues(alpha: .6),
+                                                    foregroundColor: Colors.white,
+                                                    visualDensity: VisualDensity.compact),
+                                                onPressed: busy ? null : music,
+                                                icon: const Icon(Icons.music_note_rounded, size: 18),
+                                                label: ConstrainedBox(
+                                                  constraints: const BoxConstraints(maxWidth: 200),
+                                                  child: Text(
+                                                    song == null
+                                                        ? 'Add music'
+                                                        : song!['clip_start'] != null
+                                                            ? '${song!['title']} · ${songClock(song!['clip_start'] as num)}–${songClock((song!['clip_start'] as num) + ((song!['clip_length'] as num?) ?? 30))}'
+                                                            : '${song!['title']}',
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis),
+                                                ),
+                                              ),
+                                            ),
                                           Positioned(
                                               right: 0,
                                               top: 0,

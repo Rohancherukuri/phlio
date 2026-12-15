@@ -2,6 +2,7 @@ import 'post_poll.dart';
 import 'post_photos.dart';
 import 'content_owner_menu.dart';
 import '../../../../shared/music/song_picker.dart';
+import '../../../../shared/music/post_music.dart' show PhotoMusicLayer;
 import '../../../profile/presentation/controllers/avatar_controller.dart';
 import 'package:phlio/shared/content/content_surface.dart';
 // A single post in the feed — mirrors the reference Social screen's post
@@ -113,16 +114,20 @@ class PostCard extends ConsumerWidget {
             const SizedBox(height: PhlioSpacing.md),
             Text(post.text, style: PhlioTypography.bodyLarge),
           ],
-          ContentSongBadge(kind: 'post', target: post.id),
+          // Photo posts carry their music on the photo (below); others get the card.
+          if (photos.isEmpty) ContentSongBadge(kind: 'post', target: post.id),
           PostPoll(id: post.id),
           // Photos: one full-width frame (a carousel for several), shaped
           // like the first photo within 4:5 … 1.91:1.
           if (photos.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: PostPhotos(
-                  key: ValueKey('photos-${post.id}'),
-                  urls: [for (final m in photos) m.url]),
+              child: PhotoMusicLayer(
+                  song: song,
+                  playKey: 'post/${post.id}',
+                  child: PostPhotos(
+                      key: ValueKey('photos-${post.id}'),
+                      urls: [for (final m in photos) m.url])),
             ),
           for (final media in post.media)
             if (!photos.contains(media))
